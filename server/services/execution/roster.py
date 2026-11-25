@@ -16,10 +16,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from filelock import FileLock, Timeout
 
+from ...config import get_settings
 from ...logging_config import logger
 from ...paths import get_data_dir
 from ...utils.timezones import now_in_user_timezone
 # _slugify is imported, not copied: the registry key must always equal the log file name.
+from .cards import card_fields
 from .log_store import ExecutionAgentLogStore, _slugify, get_execution_agent_logs
 
 # Upstream retried a non-blocking lock for ~1.5 s (0.1 + 0.2 + 0.4 + 0.8) before giving up.
@@ -105,6 +107,43 @@ class AgentRoster:
         if not self._update(_add):
             return None
         return copy.deepcopy(result[0])
+
+    def update_agent(self, agent_name: str, change: Callable[[AgentRecord], None]) -> bool:
+        """Apply change to a copy of the agent's record (matched by slug on disk); save it if it changed.
+
+        Returns False when no agent has that slug or the roster could not be updated.
+        """
+        slug = _slugify(agent_name)
+        found: List[bool] = []
+
+        def _apply(on_disk: List[AgentRecord]) -> List[AgentRecord]:
+            index = next((i for i, record in enumerate(on_disk) if record["slug"] == slug), None)
+            if index is None:
+                return on_disk
+            found.append(True)
+            updated = copy.deepcopy(on_disk[index])
+            change(updated)
+            if updated == on_disk[index]:
+                return on_disk
+            return on_disk[:index] + [updated] + on_disk[index + 1:]
+
+        return self._update(_apply) and bool(found)
+
+    def refresh_card(self, agent_name: str) -> bool:
+        """Rebuild the agent's card fields from its log (after each run; SPEC 4.2).
+
+        The log is read before the roster lock is taken, so a long log never makes
+        other writers wait. Names with the same slug share the log file. If two runs
+        of one agent overlap, the later write may carry the earlier read; the next
+        refresh corrects it. Never raises: the caller must always finish its batch.
+        """
+        try:
+            identities = _user_identities()
+            entries = list(self._log_store.iter_entries(agent_name))
+        except Exception as exc:
+            logger.warning(f"Failed to read the log for agent '{agent_name}': {exc}")
+            return False
+        return self.update_agent(agent_name, lambda record: record.update(card_fields(entries, record, identities)))
 
     def find_agent(self, agent_name: str) -> Optional[AgentRecord]:
         """Return the record whose slug matches agent_name's, if any."""
@@ -203,18 +242,11 @@ class AgentRoster:
         return records
 
     def _record_from_log(self, agent_id: str, name: str) -> AgentRecord:
-        """New record whose timestamps and request count come from the agent's log, if any."""
-        timestamps: List[str] = []
-        request_count = 0
-        for tag, timestamp, _payload in self._log_store.iter_entries(name):
-            if timestamp:
-                timestamps.append(timestamp)
-            if tag == "agent_request":
-                request_count += 1
-        created_at = timestamps[0] if timestamps else _now()
+        """New record whose card (summary, timestamps, counts, people) comes from the agent's log, if any."""
+        entries = list(self._log_store.iter_entries(name))
+        created_at = next((timestamp for _tag, timestamp, _payload in entries if timestamp), _now())
         record = _new_record(agent_id, name, created_at)
-        record["last_active_at"] = timestamps[-1] if timestamps else created_at
-        record["request_count"] = request_count
+        record.update(card_fields(entries, record, _user_identities()))
         return record
 
     def _save_migration(self, records: List[AgentRecord]) -> None:
@@ -266,6 +298,11 @@ class AgentRoster:
 def _now() -> str:
     """Current time in the user's timezone, in the registry's timestamp format."""
     return now_in_user_timezone(_TIMESTAMP_FORMAT)
+
+
+def _user_identities() -> List[str]:
+    """The user's own addresses and names, never recorded as an agent's people or emails."""
+    return get_settings().user_identities
 
 
 def _new_record(agent_id: str, name: str, created_at: str) -> AgentRecord:

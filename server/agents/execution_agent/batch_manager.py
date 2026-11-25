@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 
 from .runtime import ExecutionAgentRuntime, ExecutionResult
 from ...logging_config import logger
+from ...services.execution import get_agent_roster
 
 
 @dataclass
@@ -84,6 +85,11 @@ class ExecutionBatchManager:
             )
         finally:
             self._pending.pop(request_id, None)
+
+        # Rebuild the agent's card from its log, whatever the outcome (SPEC 4.2).
+        # Off the event loop: it reads the log and may wait for the roster lock.
+        if not await asyncio.to_thread(get_agent_roster().refresh_card, agent_name):
+            logger.warning(f"[{agent_name}] Card not refreshed")
 
         await self._complete_execution(batch_id, result, agent_name)
         return result

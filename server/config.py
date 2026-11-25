@@ -71,6 +71,10 @@ class Settings(BaseModel):
     conversation_summary_threshold: int = Field(default=100)
     conversation_summary_tail_size: int = Field(default=10)
 
+    # Agent registry: the user's own email addresses and names (comma-separated),
+    # never recorded as an agent's people or emails (they appear in every email search).
+    user_identities_raw: str = Field(default=os.getenv("USER_IDENTITIES", ""))
+
     @property
     def cors_allow_origins(self) -> List[str]:
         """Parse CORS origins from comma-separated string."""
@@ -82,6 +86,11 @@ class Settings(BaseModel):
     def resolved_docs_url(self) -> Optional[str]:
         """Return documentation URL when docs are enabled."""
         return (self.docs_url or "/docs") if self.enable_docs else None
+
+    @property
+    def user_identities(self) -> List[str]:
+        """Parse the user's own addresses and names from a comma-separated string."""
+        return [item.strip() for item in self.user_identities_raw.split(",") if item.strip()]
 
     @property
     def summarization_enabled(self) -> bool:

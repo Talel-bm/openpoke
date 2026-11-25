@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any
 
 from ...services.execution import get_execution_agent_logs
+from ...services.execution.ownership import record_tool_use
 from ...logging_config import logger
 
 
@@ -118,6 +119,8 @@ class ExecutionAgent:
     # Log tool invocation and results with truncated content for readability
     def record_tool_execution(self, tool_name: str, arguments: str, result: str) -> None:
         """Record tool execution details."""
+        # Ownership keys come from the full arguments and result, before the log truncates them.
+        record_tool_use(self.name, tool_name, arguments, result)
         self._log_store.record_action(self.name, f"Calling {tool_name} with: {arguments[:200]}")
         # Record the tool response
         self._log_store.record_tool_response(self.name, tool_name, result[:500])

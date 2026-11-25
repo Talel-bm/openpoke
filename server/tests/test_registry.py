@@ -420,3 +420,36 @@ def test_d0_render_is_unchanged_names_only() -> None:
         )
     finally:
         roster.clear()
+
+
+def test_update_agent_saves_a_changed_record_matched_by_slug(tmp_path: Path) -> None:
+    path = tmp_path / "roster.json"
+    roster = _roster(path)
+    roster.add_agent("Email to Bob")
+
+    assert roster.update_agent("email to bob!", lambda record: record["emails"].append("bob@example.com")) is True
+
+    assert _records_on_disk(path)[0]["emails"] == ["bob@example.com"]
+    assert roster.get_records()[0]["emails"] == ["bob@example.com"]
+
+
+def test_update_agent_without_a_change_does_not_write(tmp_path: Path) -> None:
+    roster = _WriteCounter(tmp_path / "roster.json", log_store=ExecutionAgentLogStore(tmp_path / "logs"))
+    roster.add_agent("Dentist")
+    writes_before = roster.writes
+
+    assert roster.update_agent("Dentist", lambda record: None) is True
+    assert roster.writes == writes_before
+
+
+def test_update_agent_reports_unknown_agents_and_held_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(roster_module, "_LOCK_TIMEOUT_SECONDS", 0.05)
+    path = tmp_path / "roster.json"
+    roster = _roster(path)
+    roster.add_agent("Dentist")
+    before = path.read_bytes()
+
+    assert roster.update_agent("Gym", lambda record: record.update(summary="x")) is False
+    with _lock_for(path):
+        assert roster.update_agent("Dentist", lambda record: record.update(summary="x")) is False
+    assert path.read_bytes() == before
