@@ -1,16 +1,26 @@
-"""Simple agent roster management - just a list of agent names."""
+"""Agent registry: one record per execution agent, stored in roster.json (version 2).
 
+Version 1 (upstream) was a JSON list of names; it is migrated in place on load.
+Agents are unique by slug, the same key the log store uses for log file names,
+so two names that share a slug are one agent with one memory.
+"""
+
+import copy
 import json
 import os
+import shutil
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from filelock import FileLock, Timeout
 
 from ...logging_config import logger
 from ...paths import get_data_dir
+from ...utils.timezones import now_in_user_timezone
+# _slugify is imported, not copied: the registry key must always equal the log file name.
+from .log_store import ExecutionAgentLogStore, _slugify, get_execution_agent_logs
 
 # Upstream retried a non-blocking lock for ~1.5 s (0.1 + 0.2 + 0.4 + 0.8) before giving up.
 _LOCK_TIMEOUT_SECONDS = 1.5
@@ -18,33 +28,47 @@ _LOCK_TIMEOUT_SECONDS = 1.5
 # (e.g. antivirus or an indexer), so the swap is retried briefly (~0.2 s).
 _REPLACE_RETRY_DELAYS = (0.01, 0.02, 0.05, 0.1)
 
+_VERSION = 2
+# Same format as execution log timestamps, so migrated records can copy them and
+# all registry timestamps sort as strings.
+_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+AgentRecord = Dict[str, Any]
+
+
+class UnsupportedRosterError(Exception):
+    """roster.json parses but is not a format this code can read (e.g. a newer version)."""
+
 
 class AgentRoster:
-    """Simple roster that stores agent names in a JSON file."""
+    """Registry of execution agents, persisted as roster.json (version 2)."""
 
-    def __init__(self, roster_path: Path):
+    def __init__(self, roster_path: Path, log_store: Optional[ExecutionAgentLogStore] = None):
         self._roster_path = roster_path
         self._lock_path = roster_path.with_name(roster_path.name + ".lock")
-        self._agents: list[str] = []
+        self._log_store = log_store if log_store is not None else get_execution_agent_logs()
+        self._agents: List[AgentRecord] = []
         self.load()
 
     def load(self) -> None:
-        """Load agent names from roster.json, creating it if missing.
+        """Load the registry from roster.json, creating it if missing.
 
-        Runs under the same lock as writes, so our own reads never hold the file
-        open while a write swaps it in (which fails on Windows). If the lock
-        cannot be taken, the roster already in memory is kept rather than emptied.
+        A version 1 file is migrated and written back as version 2 within the same
+        lock hold. Runs under the same lock as writes, so our own reads never hold
+        the file open while a write swaps it in (which fails on Windows). If the
+        lock cannot be taken, the roster already in memory is kept rather than emptied.
         """
         try:
             self._roster_path.parent.mkdir(parents=True, exist_ok=True)
             with self._lock():
                 if self._roster_path.exists():
-                    data = self._read_json()
-                    if isinstance(data, list):
-                        self._agents = [str(name) for name in data]
+                    records, migrated = self._parse(self._read_json())
+                    if migrated:
+                        self._save_migration(records)
+                    self._agents = records
                 else:
                     self._agents = []
-                    self._write_atomic(json.dumps(self._agents, indent=2))
+                    self._write_records(self._agents)
         except Timeout:
             logger.warning("Failed to acquire lock on roster.json; keeping roster in memory")
         except Exception as exc:
@@ -52,22 +76,48 @@ class AgentRoster:
             self._agents = []
 
     def save(self) -> None:
-        """Save the in-memory agent names to roster.json, replacing what is on disk.
+        """Save the in-memory registry to roster.json, replacing what is on disk.
 
         Same semantics as upstream; additions go through add_agent, which merges
         with the file instead of overwriting it.
         """
-        agents = list(self._agents)
-        self._update(lambda _on_disk: agents)
+        records = copy.deepcopy(self._agents)
+        self._update(lambda _on_disk: records)
 
-    def add_agent(self, agent_name: str) -> None:
-        """Add an agent to the roster if not already present."""
-        if agent_name not in self._agents:
-            self._update(lambda on_disk: on_disk if agent_name in on_disk else on_disk + [agent_name])
+    def add_agent(self, agent_name: str) -> Optional[AgentRecord]:
+        """Add an agent unless one with the same slug exists.
+
+        Checks the file, not memory, which another instance may have made stale.
+        Returns the new or existing record, or None if the roster could not be updated.
+        """
+        slug = _slugify(agent_name)
+        result: List[AgentRecord] = []
+
+        def _add(on_disk: List[AgentRecord]) -> List[AgentRecord]:
+            existing = _find_by_slug(on_disk, slug)
+            if existing is not None:
+                result.append(existing)
+                return on_disk
+            record = _new_record(_next_id(on_disk), agent_name, _now())
+            result.append(record)
+            return on_disk + [record]
+
+        if not self._update(_add):
+            return None
+        return copy.deepcopy(result[0])
+
+    def find_agent(self, agent_name: str) -> Optional[AgentRecord]:
+        """Return the record whose slug matches agent_name's, if any."""
+        record = _find_by_slug(self._agents, _slugify(agent_name))
+        return copy.deepcopy(record) if record is not None else None
 
     def get_agents(self) -> list[str]:
         """Get list of all agent names."""
-        return list(self._agents)
+        return [record["name"] for record in self._agents]
+
+    def get_records(self) -> List[AgentRecord]:
+        """Get copies of all agent records, in roster order."""
+        return copy.deepcopy(self._agents)
 
     def clear(self) -> None:
         """Clear the agent roster."""
@@ -80,25 +130,29 @@ class AgentRoster:
         except Exception as exc:
             logger.warning(f"Failed to clear roster.json: {exc}")
 
-    def _update(self, change: Callable[[list[str]], list[str]]) -> None:
-        """Apply change to the roster on disk under the lock, then adopt the result.
+    def _update(self, change: Callable[[List[AgentRecord]], List[AgentRecord]]) -> bool:
+        """Apply change to the registry on disk under the lock, then adopt the result.
 
         Read-modify-write happens inside one lock hold, so concurrent writers
         (threads or processes) never overwrite each other's additions. Memory is
         updated only after the write succeeds, and still under the lock so that
         updates land in memory in the same order as on disk; on failure both the
-        file and memory are left untouched.
+        file and memory are left untouched. Returns whether the update happened.
         """
         try:
             self._roster_path.parent.mkdir(parents=True, exist_ok=True)
             with self._lock():
-                agents = change(self._read_agents_for_update())
-                self._write_atomic(json.dumps(agents, indent=2))
-                self._agents = agents
+                on_disk, migrated = self._read_records_for_update()
+                records = change(on_disk)
+                if records is not on_disk or migrated:
+                    self._write_records(records)
+                self._agents = records
+            return True
         except Timeout:
             logger.warning("Failed to acquire lock on roster.json; existing file left unchanged")
         except Exception as exc:
             logger.warning(f"Failed to save roster.json: {exc}")
+        return False
 
     def _lock(self) -> FileLock:
         """Lock on a sidecar file, so waiting for it never touches roster.json."""
@@ -106,24 +160,88 @@ class AgentRoster:
 
     def _read_json(self) -> object:
         """Parse roster.json. Caller holds the lock."""
-        with open(self._roster_path, 'r') as f:
+        with open(self._roster_path, 'r', encoding="utf-8") as f:
             return json.load(f)
 
-    def _read_agents_for_update(self) -> list[str]:
-        """Current names on disk for an update. Caller holds the lock.
+    def _read_records_for_update(self) -> Tuple[List[AgentRecord], bool]:
+        """Current records on disk for an update, and whether they were migrated. Caller holds the lock.
 
-        A missing, unparseable or non-list file counts as empty, as upstream's
-        load() treated it before the next save overwrote it. Read errors propagate
-        so the update is abandoned instead of writing a truncated roster.
+        A missing file counts as empty. An unparseable file is copied aside and
+        counts as empty, as upstream's load() treated it before the next save
+        overwrote it. Read errors and unsupported formats propagate so the update
+        is abandoned instead of overwriting data this code cannot read.
         """
         if not self._roster_path.exists():
-            return []
+            return [], False
         try:
             data = self._read_json()
         except ValueError as exc:
-            logger.warning(f"Ignoring unparseable roster.json: {exc}")
-            return []
-        return [str(name) for name in data] if isinstance(data, list) else []
+            self._back_up_unparseable(exc)
+            return [], False
+        return self._parse(data)
+
+    def _parse(self, data: object) -> Tuple[List[AgentRecord], bool]:
+        """Records from parsed roster.json, and whether they were migrated from version 1."""
+        if isinstance(data, list):
+            return self._migrate_v1(data), True
+        if isinstance(data, dict) and data.get("version") == _VERSION and isinstance(data.get("agents"), list):
+            return [_normalize_record(raw) for raw in data["agents"]], False
+        raise UnsupportedRosterError("roster.json is not a version 1 or version 2 roster")
+
+    def _migrate_v1(self, names: list) -> List[AgentRecord]:
+        """Version 1 names to records. Ids follow list order, so every process mints the same ids.
+
+        Reads each agent's log under the roster lock; this happens once per v1 file.
+        """
+        records: List[AgentRecord] = []
+        for name in (str(item) for item in names):
+            if _find_by_slug(records, _slugify(name)) is not None:
+                logger.info(f"Merged agent '{name}' into an existing agent with the same slug")
+                continue
+            records.append(self._record_from_log(f"a{len(records) + 1}", name))
+        logger.info(f"Migrated roster.json to version {_VERSION} ({len(records)} agents)")
+        return records
+
+    def _record_from_log(self, agent_id: str, name: str) -> AgentRecord:
+        """New record whose timestamps and request count come from the agent's log, if any."""
+        timestamps: List[str] = []
+        request_count = 0
+        for tag, timestamp, _payload in self._log_store.iter_entries(name):
+            if timestamp:
+                timestamps.append(timestamp)
+            if tag == "agent_request":
+                request_count += 1
+        created_at = timestamps[0] if timestamps else _now()
+        record = _new_record(agent_id, name, created_at)
+        record["last_active_at"] = timestamps[-1] if timestamps else created_at
+        record["request_count"] = request_count
+        return record
+
+    def _save_migration(self, records: List[AgentRecord]) -> None:
+        """Write migrated records. Caller holds the lock.
+
+        A failed write keeps the migration in memory only; ids are deterministic,
+        so the next successful migration mints the same ones.
+        """
+        try:
+            self._write_records(records)
+        except OSError as exc:
+            logger.warning(f"Failed to save migrated roster.json; will retry on next load: {exc}")
+
+    def _back_up_unparseable(self, exc: ValueError) -> None:
+        """Copy an unparseable roster.json aside before it is overwritten. Caller holds the lock."""
+        stem = f"{self._roster_path.name}.corrupt-{now_in_user_timezone('%Y%m%d-%H%M%S')}"
+        backup = self._roster_path.with_name(stem)
+        suffix = 1
+        while backup.exists():  # never overwrite an earlier backup
+            suffix += 1
+            backup = self._roster_path.with_name(f"{stem}-{suffix}")
+        shutil.copyfile(self._roster_path, backup)
+        logger.warning(f"Unparseable roster.json ({exc}) copied to {backup.name}; starting a new roster")
+
+    def _write_records(self, records: List[AgentRecord]) -> None:
+        """Write records as a version 2 roster. Caller holds the lock."""
+        self._write_atomic(json.dumps({"version": _VERSION, "agents": records}, indent=2))
 
     def _write_atomic(self, content: str) -> None:
         """Write content to a temp file next to roster.json, then replace it."""
@@ -131,7 +249,8 @@ class AgentRoster:
             dir=str(self._roster_path.parent), prefix=".roster-", suffix=".tmp"
         )
         try:
-            with os.fdopen(fd, "w") as f:
+            # Fixed encoding and newlines so the file is byte-identical on every platform.
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write(content)
                 f.flush()
                 os.fsync(f.fileno())  # content is on disk before the swap makes it visible
@@ -142,6 +261,72 @@ class AgentRoster:
             except OSError:
                 pass
             raise
+
+
+def _now() -> str:
+    """Current time in the user's timezone, in the registry's timestamp format."""
+    return now_in_user_timezone(_TIMESTAMP_FORMAT)
+
+
+def _new_record(agent_id: str, name: str, created_at: str) -> AgentRecord:
+    """A fresh record with every version 2 field at its default."""
+    return {
+        "id": agent_id,
+        "name": name,
+        "slug": _slugify(name),
+        "created_at": created_at,
+        "last_active_at": created_at,
+        "request_count": 0,
+        "status": "active",
+        "summary": "",
+        "people": [],
+        "emails": [],
+        "keys": {"thread_ids": [], "message_ids": [], "draft_ids": [], "trigger_ids": []},
+        "open": {"drafts": [], "triggers": []},
+    }
+
+
+def _normalize_record(raw: object) -> AgentRecord:
+    """A stored record with missing or wrong-typed fields set to their defaults.
+
+    Later code can rely on each field's type; elements inside lists are not
+    checked. Unknown fields are kept. The slug is always recomputed from the name,
+    and a missing created_at or last_active_at becomes "".
+    """
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not isinstance(raw.get("name"), str):
+        raise UnsupportedRosterError(f"invalid agent record in roster.json: {raw!r}")
+    defaults = _new_record(raw["id"], raw["name"], "")
+    record = _typed_fields(raw, defaults)
+    for field in ("keys", "open"):
+        record[field] = _typed_fields(record[field], defaults[field])
+    record["slug"] = defaults["slug"]
+    return record
+
+
+def _typed_fields(stored: dict, defaults: dict) -> dict:
+    """Each default replaced by the stored value when its type is exactly the same
+    (so a bool does not pass for an int), followed by stored fields not in defaults."""
+    typed = {
+        key: stored[key] if type(stored.get(key)) is type(default) else default
+        for key, default in defaults.items()
+    }
+    typed.update((key, value) for key, value in stored.items() if key not in defaults)
+    return typed
+
+
+def _find_by_slug(records: List[AgentRecord], slug: str) -> Optional[AgentRecord]:
+    for record in records:
+        if record["slug"] == slug:
+            return record
+    return None
+
+
+def _next_id(records: List[AgentRecord]) -> str:
+    """One past the highest id. Records are only removed by clear(), so ids are not reused while the roster exists."""
+    numbers = [
+        int(r["id"][1:]) for r in records if r["id"][:1] == "a" and r["id"][1:].isascii() and r["id"][1:].isdigit()
+    ]
+    return f"a{max(numbers, default=0) + 1}"
 
 
 def _replace_with_retry(source: str, target: Path) -> None:

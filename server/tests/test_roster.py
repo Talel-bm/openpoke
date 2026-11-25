@@ -1,4 +1,7 @@
-"""Tests for roster persistence: atomic, lock-safe, Windows-compatible saves."""
+"""Tests for roster persistence: atomic, lock-safe, Windows-compatible saves.
+
+Registry v2 (migration, slug uniqueness, ids) is tested in test_registry.py.
+"""
 
 from __future__ import annotations
 
@@ -23,6 +26,10 @@ def _temp_files(directory: Path) -> list[str]:
     return [p.name for p in directory.iterdir() if p.suffix == ".tmp"]
 
 
+def _names_on_disk(path: Path) -> list[str]:
+    return [record["name"] for record in json.loads(path.read_text())["agents"]]
+
+
 def test_server_imports_on_this_platform() -> None:
     # Upstream imported fcntl, so the server could not start on Windows.
     importlib.import_module("server.server")
@@ -34,7 +41,7 @@ def test_save_and_load_round_trip(tmp_path: Path) -> None:
     roster.add_agent("Renewal - Alice Chen")
     roster.add_agent("Dentist appointment")
 
-    assert json.loads(path.read_text()) == ["Renewal - Alice Chen", "Dentist appointment"]
+    assert _names_on_disk(path) == ["Renewal - Alice Chen", "Dentist appointment"]
     assert AgentRoster(path).get_agents() == ["Renewal - Alice Chen", "Dentist appointment"]
 
 
@@ -82,7 +89,7 @@ def test_saves_leave_no_temp_files(tmp_path: Path) -> None:
 def test_missing_file_loads_empty(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "roster.json"
     assert AgentRoster(path).get_agents() == []
-    assert json.loads(path.read_text()) == []
+    assert json.loads(path.read_text()) == {"version": 2, "agents": []}
 
 
 def test_save_succeeds_while_another_handle_has_file_open(tmp_path: Path) -> None:
@@ -105,7 +112,7 @@ def test_save_succeeds_while_another_handle_has_file_open(tmp_path: Path) -> Non
     roster.add_agent("New agent")
     reader.join()
 
-    assert json.loads(path.read_text()) == ["Existing agent", "New agent"]
+    assert _names_on_disk(path) == ["Existing agent", "New agent"]
 
 
 def test_load_under_held_lock_keeps_roster_in_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -154,7 +161,7 @@ def test_threads_sharing_one_roster_lose_no_additions(
     _run_threads(roster, batches, load_between=load_between)
 
     expected = sorted(name for batch in batches for name in batch)
-    assert sorted(json.loads(path.read_text())) == expected
+    assert sorted(_names_on_disk(path)) == expected
     # Without load_between, memory is only ever set by writes: it must end in step with disk.
     assert sorted(roster.get_agents()) == expected
 
@@ -166,7 +173,7 @@ def test_separate_instances_keep_each_others_additions(tmp_path: Path) -> None:
     first.add_agent("From first")
     second.add_agent("From second")
 
-    assert json.loads(path.read_text()) == ["From first", "From second"]
+    assert _names_on_disk(path) == ["From first", "From second"]
 
 
 def test_clear_removes_file_and_memory(tmp_path: Path) -> None:
@@ -190,7 +197,7 @@ def test_clear_under_held_lock_changes_nothing(tmp_path: Path, monkeypatch: pyte
         roster.clear()
 
     assert roster.get_agents() == ["Existing agent"]
-    assert json.loads(path.read_text()) == ["Existing agent"]
+    assert _names_on_disk(path) == ["Existing agent"]
 
 
 def test_replace_retried_on_permission_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -207,7 +214,7 @@ def test_replace_retried_on_permission_error(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(roster_module.os, "replace", _flaky_replace)
     roster.add_agent("New agent")
 
-    assert json.loads(path.read_text()) == ["New agent"]
+    assert _names_on_disk(path) == ["New agent"]
     assert roster.get_agents() == ["New agent"]
 
 
