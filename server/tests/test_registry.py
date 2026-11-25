@@ -453,3 +453,80 @@ def test_update_agent_reports_unknown_agents_and_held_locks(tmp_path: Path, monk
     with _lock_for(path):
         assert roster.update_agent("Dentist", lambda record: record.update(summary="x")) is False
     assert path.read_bytes() == before
+
+
+def test_add_agents_mints_ids_in_order_skips_existing_slugs_and_writes_once(tmp_path: Path) -> None:
+    roster = _WriteCounter(tmp_path / "roster.json", log_store=ExecutionAgentLogStore(tmp_path / "logs"))
+    roster.add_agent("Dentist")
+    writes_before = roster.writes
+
+    assert roster.add_agents(["Gym", "dentist!", "Landlord", "gym"]) is True
+
+    assert roster.writes == writes_before + 1
+    assert [(r["id"], r["name"]) for r in _records_on_disk(tmp_path / "roster.json")] == [
+        ("a1", "Dentist"), ("a2", "Gym"), ("a3", "Landlord"),
+    ]
+
+
+def test_add_agents_continues_past_the_highest_id_and_skips_no_op_writes(tmp_path: Path) -> None:
+    path = tmp_path / "roster.json"
+    path.write_text(json.dumps({"version": 2, "agents": [
+        {"id": "a1", "name": "Dentist"}, {"id": "a5", "name": "Gym"},
+    ]}))
+    roster = _WriteCounter(path, log_store=ExecutionAgentLogStore(tmp_path / "logs"))
+
+    assert roster.add_agents(["dentist!", "gym"]) is True
+    assert roster.add_agents([]) is True
+    assert roster.writes == 0
+
+    roster.add_agents(["Landlord"])
+    assert [r["id"] for r in _records_on_disk(path)] == ["a1", "a5", "a6"]
+
+
+def test_set_records_replaces_the_registry_in_one_write(tmp_path: Path) -> None:
+    roster = _WriteCounter(tmp_path / "roster.json", log_store=ExecutionAgentLogStore(tmp_path / "logs"))
+    roster.add_agents(["Dentist", "Gym"])
+    records = roster.get_records()
+    records[1]["summary"] = "Weekly gym schedule"
+    del records[0]["emails"]  # normalized back to the default, as on load
+    writes_before = roster.writes
+
+    assert roster.set_records(records) is True
+
+    assert roster.writes == writes_before + 1
+    assert _records_on_disk(tmp_path / "roster.json") == roster.get_records()
+    assert roster.get_records()[1]["summary"] == "Weekly gym schedule"
+    assert roster.get_records()[0]["emails"] == []
+
+
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        lambda records: records[1].update(id="a1"),
+        lambda records: records[1].update(name="dentist!"),  # same slug as records[0]
+        lambda records: records[1].pop("name"),
+    ],
+)
+def test_set_records_rejects_duplicates_and_invalid_records_without_writing(tmp_path: Path, break_it) -> None:
+    path = tmp_path / "roster.json"
+    roster = _roster(path)
+    roster.add_agents(["Dentist", "Gym"])
+    before, memory = path.read_bytes(), roster.get_records()
+    records = roster.get_records()
+    break_it(records)
+
+    assert roster.set_records(records) is False
+    assert path.read_bytes() == before and roster.get_records() == memory
+
+
+def test_bulk_writes_under_a_held_lock_change_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(roster_module, "_LOCK_TIMEOUT_SECONDS", 0.05)
+    path = tmp_path / "roster.json"
+    roster = _roster(path)
+    roster.add_agent("Dentist")
+    before, memory = path.read_bytes(), roster.get_records()
+
+    with _lock_for(path):
+        assert roster.add_agents(["Gym"]) is False
+        assert roster.set_records([]) is False
+    assert path.read_bytes() == before and roster.get_records() == memory

@@ -1,0 +1,334 @@
+"""Tests for the eval runner (evals/routing/run.py, harness.py): offline, with a scripted model."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import functools
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Dict, Iterator, List
+
+import httpx
+import pytest
+
+from evals.routing import harness
+from evals.routing import run as run_module
+from evals.routing.cases import Case
+from server.agents.interaction_agent import tools as ia_tools
+from server.config import get_settings
+from server.services.conversation import get_conversation_log
+from server.services.execution import get_agent_roster, get_execution_agent_logs
+from test_eval_world import _WORLD
+
+_USAGE = {"prompt_tokens": 1000, "completion_tokens": 20, "prompt_tokens_details": {"cached_tokens": 800}, "cost": 0.002}
+
+
+def _case(message: str = "Move my dentist cleaning to Friday", **fields: Any) -> Case:
+    values = dict(id="c1", group="H", split="dev", message=message, history_variant="none", irreversible=False,
+                  gold={"route": "a2"}, must_mention=[], must_not_mention=[])
+    values.update(fields)
+    return Case(**values)
+
+
+def _tool_turn(*calls: tuple) -> Dict[str, Any]:
+    tool_calls = [{"id": f"call{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+                  for i, (name, args) in enumerate(calls)]
+    return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": tool_calls}}], "usage": _USAGE}
+
+
+def _text_turn(text: str) -> Dict[str, Any]:
+    return {"choices": [{"message": {"role": "assistant", "content": text}}], "usage": _USAGE}
+
+
+class _ScriptedModel:
+    """Stands in for OpenRouter: returns the scripted responses in order and fails if asked for more."""
+
+    def __init__(self, *responses: Any) -> None:
+        self.responses = list(responses)
+        self.scripted = len(responses)
+        self.payloads: List[Dict[str, Any]] = []
+
+    async def __call__(self, payload: Dict[str, Any], api_key: str) -> Dict[str, Any]:
+        self.payloads.append(payload)
+        response = self.responses.pop(0)  # IndexError: the model was called more often than scripted
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(get_settings(), "user_identities_raw", ",".join(_WORLD["user"]["identities"]))
+    monkeypatch.setattr(get_settings(), "openrouter_api_key", "test-key")
+    yield
+    get_agent_roster().clear()
+    get_execution_agent_logs().clear_all()
+    get_conversation_log().clear()
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, model: _ScriptedModel, case: Case, size: int = 3) -> Dict[str, Any]:
+    monkeypatch.setattr(harness, "post_chat_completion", model)
+    result = harness.run_case(copy.deepcopy(_WORLD), case, size, "test/model")
+    # The runtime turns an extra call's error into an error result; fail the test instead.
+    assert len(model.payloads) <= model.scripted, "the model was called after the decision"
+    return result
+
+
+# --- run_case ----------------------------------------------------------------
+
+
+def test_reusing_an_agent_records_its_id_after_one_model_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"})))
+    result = _run(monkeypatch, model, _case())
+
+    assert result["dispatches"] == [{"agent_id": "a2", "created": False}]
+    assert result["llm_calls"] == 1 and len(model.payloads) == 1 and result["error"] is None
+    # The request reached the agent's log, but no execution agent ran (it would log a response).
+    assert list(get_execution_agent_logs().iter_entries("Dentist appointment"))[-1][::2] == ("agent_request", "Move it")
+    assert "execute_agent" not in vars(ia_tools._EXECUTION_BATCH_MANAGER)  # the stub is removed again
+
+
+def test_a_new_agent_name_is_recorded_as_created(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(("send_message_to_agent", {"agent_name": "Gym membership", "instructions": "Cancel"})))
+    assert _run(monkeypatch, model, _case())["dispatches"] == [{"agent_id": "a4", "created": True}]
+
+
+def test_asking_the_user_records_the_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(("send_message_to_user", {"message": "Which Alice do you mean?"})))
+    result = _run(monkeypatch, model, _case())
+
+    assert result["dispatches"] == [] and result["reply"] == "Which Alice do you mean?"
+    assert result["llm_calls"] == 1
+
+
+def test_a_plain_text_reply_is_what_the_user_sees(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = _run(monkeypatch, _ScriptedModel(_text_turn("Done.")), _case())
+    assert result["dispatches"] == [] and result["reply"] == "Done." and result["llm_calls"] == 1
+
+
+def test_every_call_in_the_deciding_turn_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(
+        ("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"}),
+        ("send_message_to_agent", {"agent_name": "Gym membership", "instructions": "Cancel"}),
+    ))
+    result = _run(monkeypatch, model, _case())
+
+    assert result["dispatches"] == [{"agent_id": "a2", "created": False}, {"agent_id": "a4", "created": True}]
+    assert result["llm_calls"] == 1
+
+
+def test_a_failed_decision_call_lets_the_agent_try_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment"})),  # no instructions: an error
+        _tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2
+    assert [(call["turn"], call["success"]) for call in result["tool_calls"]] == [(1, False), (2, True)]
+    assert result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def test_usage_and_the_request_shape_are_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_text_turn("Done."))
+    result = _run(monkeypatch, model, _case())
+
+    assert (result["prompt_tokens"], result["cached_tokens"], result["completion_tokens"]) == (1000, 800, 20)
+    assert result["cost_usd"] == 0.002 and result["latency_s"] >= 0
+    payload = model.payloads[0]
+    assert payload["model"] == "test/model" and payload["tools"] == ia_tools.get_tool_schemas()
+    assert payload["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "Move my dentist cleaning to Friday" in payload["messages"][1]["content"]
+
+
+def test_missing_costs_are_counted_not_crashed_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    turn = _text_turn("Done.")
+    turn["usage"] = {"prompt_tokens": None, "cost": None}
+    result = _run(monkeypatch, _ScriptedModel(turn), _case())
+    assert (result["cost_usd"], result["prompt_tokens"], result["calls_without_cost"]) == (0, 0, 1)
+
+
+def test_a_failing_model_call_is_an_error_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = _run(monkeypatch, _ScriptedModel(RuntimeError("OpenRouter is down")), _case())
+    assert result["error"] == "OpenRouter is down" and result["dispatches"] == [] and result["llm_calls"] == 0
+
+
+# --- post_chat_completion ----------------------------------------------------
+
+
+def _post_with(monkeypatch: pytest.MonkeyPatch, replies: List[Any]) -> List[httpx.Request]:
+    requests: List[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return httpx.Response(reply, json={"choices": [], "status": reply})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(harness.httpx, "AsyncClient", functools.partial(real_client, transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(harness, "_RETRY_DELAYS", (0, 0, 0))
+    return requests
+
+
+@pytest.mark.parametrize(
+    "replies, calls",
+    [([200], 1), ([429, 503, 200], 3), ([httpx.ConnectError("down"), 200], 2)],
+)
+def test_post_retries_rate_limits_server_errors_and_network_errors(monkeypatch: pytest.MonkeyPatch, replies, calls) -> None:
+    requests = _post_with(monkeypatch, replies)
+
+    assert asyncio.run(harness.post_chat_completion({"model": "m"}, "key"))["status"] == 200
+    assert len(requests) == calls and requests[0].headers["Authorization"] == "Bearer key"
+
+
+@pytest.mark.parametrize("replies, calls", [([400], 1), ([503] * 4, 4)])
+def test_post_gives_up_on_client_errors_and_after_the_last_retry(monkeypatch: pytest.MonkeyPatch, replies, calls) -> None:
+    requests = _post_with(monkeypatch, replies)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(harness.post_chat_completion({"model": "m"}, "key"))
+    assert len(requests) == calls
+
+
+# --- estimate and prices -----------------------------------------------------
+
+
+def test_estimate_grows_with_the_roster_and_follows_the_formula() -> None:
+    cases = [_case(), _case(id="c2", message="Send it")]
+    estimate = harness.estimate_cost(copy.deepcopy(_WORLD), cases, [3, 40], 2, (1e-6, 5e-6))
+
+    assert estimate[40]["prompt_tokens"] > estimate[3]["prompt_tokens"] > 1000  # system prompt + tools at least
+    row = estimate[3]
+    assert row["decisions"] == 4
+    assert row["cost_usd"] == pytest.approx((row["prompt_tokens"] * 1e-6 + 300 * 5e-6) * 1.2 * 4, rel=1e-3)
+
+
+def test_fetch_prices_reads_the_model_list_and_tolerates_network_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    listing = {"data": [{"id": "test/model", "pricing": {"prompt": "0.000001", "completion": "0.000005"}},
+                        {"id": "test/unpriced"}]}
+    request = httpx.Request("GET", "https://openrouter.ai/api/v1/models")
+    monkeypatch.setattr(harness.httpx, "get", lambda *a, **k: httpx.Response(200, json=listing, request=request))
+    assert harness.fetch_prices("test/model") == (1e-6, 5e-6)
+    assert harness.fetch_prices("test/unpriced") is None
+
+    def offline(*args: Any, **kwargs: Any) -> None:
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(harness.httpx, "get", offline)
+    assert harness.fetch_prices("test/model") is None
+
+
+def test_prices_come_from_the_flags_or_the_model_list() -> None:
+    args = run_module.parse_args(["--design", "D0", "--split", "dev", "--price-in", "1", "--price-out", "5"])
+    assert run_module.resolve_prices(args, fetch=None) == (1e-6, 5e-6)
+
+    args = run_module.parse_args(["--design", "D0", "--split", "dev"])
+    assert run_module.resolve_prices(args, fetch=lambda model: (2e-6, 4e-6)) == (2e-6, 4e-6)
+    with pytest.raises(SystemExit, match="pass --price-in"):
+        run_module.resolve_prices(args, fetch=lambda model: None)
+
+
+# --- run.py ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("tags, status, allowed", [("frozen-test", "", True), ("", "", False), ("frozen-test", " M x.py", False)])
+def test_the_test_split_runs_only_on_a_clean_frozen_commit(monkeypatch: pytest.MonkeyPatch, tags, status, allowed) -> None:
+    calls: List[tuple] = []
+    monkeypatch.setattr(run_module, "_git", lambda *args: calls.append(args) or (tags if args[0] == "tag" else status))
+    if allowed:
+        run_module.require_frozen_commit()
+    else:
+        with pytest.raises(SystemExit, match="frozen-test"):
+            run_module.require_frozen_commit()
+    # Each design's run writes SPEND.md and results/, so those must not count as changes.
+    (status_call,) = [args for args in calls if args[0] == "status"]
+    assert ":(top,exclude)evals/routing/SPEND.md" in status_call and ":(top,exclude)evals/routing/results" in status_call
+
+
+def test_importing_the_entry_point_does_not_import_server() -> None:
+    code = "import sys, evals.routing.run; print('server' in sys.modules)"
+    repo = Path(__file__).resolve().parents[2]
+    output = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=repo, check=True).stdout
+    assert output.strip() == "False"
+
+
+@pytest.fixture
+def eval_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """World, cases and output paths in tmp_path; the environment main() changes is restored."""
+    (tmp_path / "world.json").write_text(json.dumps(_WORLD), encoding="utf-8")
+    cases = [_case(), _case(id="c2", message="Send it"), _case(id="t1", split="test")]
+    (tmp_path / "cases.jsonl").write_text("\n".join(json.dumps(vars(c)) for c in cases) + "\n", encoding="utf-8")
+    for name, path in [("WORLD_PATH", "world.json"), ("CASES_PATH", "cases.jsonl"), ("RUNS_DIR", "runs"), ("SPEND_PATH", "SPEND.md")]:
+        monkeypatch.setattr(run_module, name, tmp_path / path)
+    monkeypatch.setenv("OPENPOKE_DATA_DIR", os.environ["OPENPOKE_DATA_DIR"])
+    monkeypatch.delenv("USER_IDENTITIES", raising=False)
+    return tmp_path
+
+
+_ARGS = ["--design", "D0", "--split", "dev", "--sizes", "3,40", "--price-in", "1", "--price-out", "5"]
+
+
+def test_main_refuses_a_split_without_cases(eval_files: Path) -> None:
+    (eval_files / "cases.jsonl").write_text(json.dumps(vars(_case(split="test"))) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="no dev cases"):
+        run_module.main(_ARGS)
+
+
+def test_main_refuses_over_budget_and_stops_after_a_dry_run(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    model = _ScriptedModel()  # any call fails
+    monkeypatch.setattr(harness, "post_chat_completion", model)
+
+    assert run_module.main(_ARGS + ["--max-cost", "0"]) == 1
+    assert run_module.main(_ARGS + ["--dry-run"]) == 0
+    assert model.payloads == [] and not (eval_files / "runs").exists()
+
+
+def test_main_runs_every_case_size_and_repeat_and_records_spend(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    monkeypatch.setattr(harness, "post_chat_completion", _ScriptedModel(*[_text_turn("Done.") for _ in range(8)]))
+
+    assert run_module.main(_ARGS + ["--repeats", "2"]) == 0
+
+    (run_dir,) = (eval_files / "runs").iterdir()
+    decisions = [json.loads(line) for line in (run_dir / "decisions.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(d["size"], d["case_id"], d["repeat"]) for d in decisions] == [
+        (size, case, repeat) for size in (3, 40) for case in ("c1", "c2") for repeat in (0, 1)
+    ]  # dev cases only
+    assert decisions[0]["gold"] == {"route": "a2"} and decisions[0]["irreversible"] is False
+    meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["decisions"] == 8 and meta["actual_cost_usd"] == pytest.approx(0.016) and meta["status"] == "complete"
+    assert meta["cases_sha256"] and meta["world_sha256"] and meta["seed"] == 0
+    report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))  # scored at the end of the run
+    assert [row["size"] for row in report["summary"]] == [3, 40] and (run_dir / "report.md").exists()
+    assert (eval_files / "SPEND.md").read_text(encoding="utf-8").splitlines()[-1].endswith("| 8 | " + f"{meta['estimate_usd']:.2f} | 0.0160 |")
+
+
+def test_main_stops_when_the_first_decision_fails(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    monkeypatch.setattr(harness, "post_chat_completion", _ScriptedModel(RuntimeError("401 bad key")))
+
+    with pytest.raises(SystemExit, match="First decision failed"):
+        run_module.main(_ARGS)
+    (run_dir,) = (eval_files / "runs").iterdir()
+    meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert (meta["decisions"], meta["status"]) == (1, "aborted")
+    assert meta["run_id"] in (eval_files / "SPEND.md").read_text(encoding="utf-8")
+
+
+def test_main_stops_when_actual_spend_passes_the_cap(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    expensive = _text_turn("Done.")
+    expensive["usage"] = {**_USAGE, "cost": 1.0}
+    monkeypatch.setattr(harness, "post_chat_completion", _ScriptedModel(expensive))
+
+    with pytest.raises(SystemExit, match="passed --max-cost"):
+        run_module.main(_ARGS + ["--max-cost", "0.5"])  # the estimate is far below 0.5
+
+
+def test_main_needs_an_api_key_for_a_live_run(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    monkeypatch.setattr(get_settings(), "openrouter_api_key", None)
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        run_module.main(_ARGS)

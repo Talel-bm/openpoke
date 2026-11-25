@@ -1,0 +1,187 @@
+"""Eval harness: run one case through the real interaction agent and record its decision (SPEC 9.5).
+
+Imports `server`, so the entry point (run.py) sets OPENPOKE_DATA_DIR and
+USER_IDENTITIES first. Nothing in server/ is changed: the runtime's two hooks
+are overridden, and execution agents are stubbed at the batch manager, after
+send_message_to_agent has done its real work (roster, request log).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from contextlib import contextmanager
+from types import SimpleNamespace
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+import httpx
+
+from server.agents.interaction_agent import tools as ia_tools
+from server.agents.interaction_agent.agent import build_system_prompt, prepare_message_with_history
+from server.agents.interaction_agent.runtime import InteractionAgentRuntime
+from server.services.conversation import get_conversation_log
+from server.services.execution import get_agent_roster
+
+from .cases import Case
+from .world import World, install
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+# A successful call to one of these is the turn's decision; the next model call is skipped.
+DECISION_TOOLS = ("send_message_to_agent", "send_message_to_user", "send_draft", "wait")
+_RETRY_DELAYS = (2.0, 4.0, 8.0)
+_RETRY_STATUSES = (429, 500, 502, 503, 504)
+# Estimate inputs: no cache discount, and most decisions take one call. Not a bound: a
+# decision can take up to 8 calls, so run.py also stops when actual spend passes --max-cost.
+_CHARS_PER_TOKEN = 3.5
+_CALLS_PER_DECISION = 1.2
+_OUTPUT_TOKENS = 300
+_NO_TOOL_CALLS = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
+
+
+class EvalRuntime(InteractionAgentRuntime):
+    """The real interaction agent, stopped after its first decision, recording usage and tool calls."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__()
+        self.model = model
+        self.llm_calls: List[Dict[str, Any]] = []
+        self.tool_calls: List[Dict[str, Any]] = []
+        self.decided = False
+
+    async def _make_llm_call(self, system_prompt: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
+        if self.decided:
+            return _NO_TOOL_CALLS  # ends the loop without another model call
+        payload = {
+            "model": self.model,
+            "stream": False,
+            # A cache breakpoint on the system prompt (tools and system are the static prefix).
+            "messages": [
+                {"role": "system", "content": [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]},
+                *messages,
+            ],
+            "tools": self.tool_schemas,
+        }
+        started = time.monotonic()
+        response = await post_chat_completion(payload, self.api_key)
+        self.llm_calls.append({"latency_s": round(time.monotonic() - started, 3), "usage": response.get("usage") or {}})
+        return response
+
+    def _execute_tool(self, tool_call: Any) -> Any:
+        result = super()._execute_tool(tool_call)
+        # A refused call keeps its payload (later, the D3 gate's AMBIGUOUS / REDIRECT / EXISTS text).
+        self.tool_calls.append({
+            "turn": len(self.llm_calls), "name": tool_call.name, "arguments": tool_call.arguments,
+            "success": result.success, "result": result.payload,
+        })
+        # A failed call (bad arguments, later a gate refusal) leaves the agent free to try again.
+        if tool_call.name in DECISION_TOOLS and result.success:
+            self.decided = True
+        return result
+
+
+async def post_chat_completion(payload: Dict[str, Any], api_key: str) -> Dict[str, Any]:
+    """POST to OpenRouter, retrying 429, 5xx and network errors with backoff; other errors raise."""
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for delay in (*_RETRY_DELAYS, None):  # None: the last attempt, whose errors propagate
+            try:
+                response = await client.post(f"{OPENROUTER_URL}/chat/completions", headers=headers, json=payload)
+                if delay is None or response.status_code not in _RETRY_STATUSES:
+                    break
+            except httpx.TransportError:
+                if delay is None:
+                    raise
+            await asyncio.sleep(delay)
+        response.raise_for_status()
+        return response.json()
+
+
+def run_case(world: World, case: Case, size: int, model: str) -> Dict[str, Any]:
+    """Install the case's world state, run its message, and return what the agent did."""
+    install(world, size, case.history_variant)
+    runtime = EvalRuntime(model)
+    with _no_execution_agents():
+        result = asyncio.run(runtime.execute(case.message))
+    usage = [call["usage"] for call in runtime.llm_calls]
+    return {
+        "dispatches": _dispatches(runtime.tool_calls),
+        "reply": result.response,  # what the user sees: the last send_message_to_user, or the final text
+        "tool_calls": runtime.tool_calls,
+        "error": result.error,
+        "llm_calls": len(runtime.llm_calls),
+        "prompt_tokens": sum(u.get("prompt_tokens") or 0 for u in usage),
+        "cached_tokens": sum((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0 for u in usage),
+        "completion_tokens": sum(u.get("completion_tokens") or 0 for u in usage),
+        "cost_usd": sum(u.get("cost") or 0 for u in usage),
+        "calls_without_cost": sum(u.get("cost") is None for u in usage),  # spend would be under-reported
+        "latency_s": round(sum(call["latency_s"] for call in runtime.llm_calls), 3),
+    }
+
+
+def estimate_cost(world: World, cases: List[Case], sizes: List[int], repeats: int, prices: Tuple[float, float]) -> Dict[int, Dict[str, float]]:
+    """Estimated cost per size from the real rendered prompts (one install per size and history)."""
+    price_in, price_out = prices
+    tools_chars = len(json.dumps(ia_tools.get_tool_schemas()))
+    per_size: Dict[int, Dict[str, float]] = {}
+    for size in sizes:
+        chars: Dict[str, int] = {}
+        for history in sorted({case.history_variant for case in cases}):
+            install(world, size, history)
+            # The conversation log's transcript: the runtime may use the working-memory
+            # rendering instead, which has the same entries.
+            rendered = prepare_message_with_history("", get_conversation_log().load_transcript())[0]["content"]
+            chars[history] = len(build_system_prompt()) + tools_chars + len(rendered)
+        prompt_tokens = sum((chars[c.history_variant] + len(c.message)) / _CHARS_PER_TOKEN for c in cases) / len(cases)
+        per_call = prompt_tokens * price_in + _OUTPUT_TOKENS * price_out
+        per_size[size] = {
+            "prompt_tokens": round(prompt_tokens),
+            "decisions": len(cases) * repeats,
+            "cost_usd": per_call * _CALLS_PER_DECISION * len(cases) * repeats,
+        }
+    return per_size
+
+
+def fetch_prices(model: str) -> Optional[Tuple[float, float]]:
+    """USD per prompt and completion token from OpenRouter's public model list, or None if not listed."""
+    try:
+        response = httpx.get(f"{OPENROUTER_URL}/models", timeout=30.0)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        return None
+    for entry in response.json().get("data", []):
+        pricing = entry.get("pricing") or {}
+        if entry.get("id") == model and "prompt" in pricing and "completion" in pricing:
+            return float(pricing["prompt"]), float(pricing["completion"])
+    return None
+
+
+def _dispatches(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Agent id and create/reuse for each successful send_message_to_agent, in order."""
+    dispatches = []
+    for call in tool_calls:
+        if call["name"] == "send_message_to_agent" and call["success"]:
+            record = get_agent_roster().find_agent(call["result"]["agent_name"])
+            dispatches.append({
+                "agent_id": record["id"] if record else None,
+                "created": call["result"]["new_agent_created"],
+            })
+    return dispatches
+
+
+@contextmanager
+def _no_execution_agents() -> Iterator[None]:
+    """Dispatches reach the batch manager, which returns at once instead of running an agent."""
+
+    async def _skip(agent_name: str, instructions: str, request_id: Optional[str] = None) -> Any:
+        return SimpleNamespace(success=True)
+
+    manager = ia_tools._EXECUTION_BATCH_MANAGER
+    manager.execute_agent = _skip
+    try:
+        yield
+    finally:
+        del manager.execute_agent  # the class method again
+
+
+__all__ = ["DECISION_TOOLS", "EvalRuntime", "estimate_cost", "fetch_prices", "post_chat_completion", "run_case"]

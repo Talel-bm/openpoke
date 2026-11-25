@@ -108,6 +108,43 @@ class AgentRoster:
             return None
         return copy.deepcopy(result[0])
 
+    def add_agents(self, agent_names: List[str]) -> bool:
+        """Add several agents in one write, as add_agent would one by one (ids in order, existing slugs skipped).
+
+        For bulk imports such as eval fixtures, where one write per agent would
+        rewrite a growing file thousands of times.
+        """
+
+        def _add(on_disk: List[AgentRecord]) -> List[AgentRecord]:
+            records = list(on_disk)
+            slugs = {record["slug"] for record in records}
+            number = int(_next_id(records)[1:])  # counted up here: _next_id per agent would be quadratic
+            for name in agent_names:
+                if _slugify(name) not in slugs:
+                    slugs.add(_slugify(name))
+                    records.append(_new_record(f"a{number}", name, _now()))
+                    number += 1
+            return records if len(records) > len(on_disk) else on_disk  # nothing added: no write
+
+        return self._update(_add)
+
+    def set_records(self, records: List[AgentRecord]) -> bool:
+        """Replace the registry with these records in one write (bulk imports such as eval fixtures).
+
+        Like save(), this replaces rather than merges. Records are normalized as on
+        load. Returns False, writing nothing, if a record is invalid or two records
+        share an id or a slug.
+        """
+
+        def _replace(_on_disk: List[AgentRecord]) -> List[AgentRecord]:
+            normalized = [_normalize_record(copy.deepcopy(record)) for record in records]
+            for field in ("id", "slug"):
+                if len({record[field] for record in normalized}) != len(normalized):
+                    raise ValueError(f"two records share a {field}")
+            return normalized
+
+        return self._update(_replace)
+
     def update_agent(self, agent_name: str, change: Callable[[AgentRecord], None]) -> bool:
         """Apply change to a copy of the agent's record (matched by slug on disk); save it if it changed.
 
