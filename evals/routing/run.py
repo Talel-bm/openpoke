@@ -159,11 +159,11 @@ def print_estimate(estimate: Dict[int, Dict[str, float]]) -> float:
 
 def append_spend(meta: Dict[str, Any], args: argparse.Namespace) -> None:
     if not SPEND_PATH.exists():
-        SPEND_PATH.write_text(_SPEND_HEADER, encoding="utf-8")
+        SPEND_PATH.write_text(_SPEND_HEADER, encoding="utf-8", newline="\n")
     sizes = ",".join(str(size) for size in args.sizes)
     row = (f"| {meta['started_at'][:10]} | {meta['run_id']} | {args.design} | {args.split} | {sizes} | {args.repeats} "
            f"| {args.model} | {meta['decisions']} | {meta['estimate_usd']:.2f} | {meta['actual_cost_usd']:.4f} |\n")
-    with SPEND_PATH.open("a", encoding="utf-8") as spend:
+    with SPEND_PATH.open("a", encoding="utf-8", newline="\n") as spend:  # LF on every platform
         spend.write(row)
 
 

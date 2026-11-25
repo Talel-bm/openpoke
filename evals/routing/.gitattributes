@@ -1,0 +1,3 @@
+# Eval data keeps LF on every checkout: run.json records sha256 of world.json and cases.jsonl.
+*.json text eol=lf
+*.jsonl text eol=lf
