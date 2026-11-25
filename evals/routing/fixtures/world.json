@@ -731,6 +731,146 @@
      }
     ]
    }
+  },
+  "kevin_thread": {
+   "conversation": [],
+   "agent_steps": {
+    "a15": [
+     {
+      "at": "2026-11-18 10:00:00",
+      "tool": "task_email_search",
+      "args": {
+       "query": "from:kevin.osei@maplecrestins.ca"
+      },
+      "result": [
+       {
+        "id": "m-kevin-1",
+        "thread_id": "t-kevin-1",
+        "sender": "Kevin Osei <kevin.osei@maplecrestins.ca>",
+        "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+        "subject": "Greenleaf Daycare slip-and-fall: claim review"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "underwriter_drafts": {
+   "conversation": [],
+   "agent_steps": {
+    "a5": [
+     {
+      "at": "2026-11-19 17:00:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "raj.patel@lakeshoremutual.ca",
+       "subject": "Re: Chen's Bistro GL quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-raj-1",
+        "message": {
+         "id": "m-r-raj-1",
+         "threadId": "t-raj-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ],
+    "a6": [
+     {
+      "at": "2026-11-19 17:05:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "priya.nair@lakeshoremutual.ca",
+       "subject": "Re: Moreau Renovations umbrella quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-priya-1",
+        "message": {
+         "id": "m-r-priya-1",
+         "threadId": "t-priya-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "draft_luc_quiet": {
+   "conversation": [],
+   "agent_steps": {
+    "a3": [
+     {
+      "at": "2026-11-19 16:00:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "luc.tremblay@harbourfrontbuilders.ca",
+       "subject": "Re: Proof of coverage for the Queens Quay site",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-luc-1",
+        "message": {
+         "id": "m-r-luc-1",
+         "threadId": "t-luc-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "underwriter_chat": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:50:00",
+     "user": "Where are we on the umbrella for Moreau Renovations?"
+    },
+    {
+     "at": "2026-11-20 08:51:00",
+     "reply": "Priya Nair at Lakeshore quoted $3M at $4,200 and is waiting on our answer."
+    }
+   ]
+  },
+  "recent_claim": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:57:00",
+     "agent": "Dana Whitfield has the photos; she still needs the plumber's invoice to close claim 44-1932."
+    },
+    {
+     "at": "2026-11-20 08:57:30",
+     "reply": "Dana has the photos but still needs the plumber's invoice."
+    }
+   ],
+   "agent_steps": {
+    "a4": [
+     {
+      "at": "2026-11-20 08:56:00",
+      "tool": "task_email_search",
+      "args": {
+       "query": "from:dana.whitfield@lakeshoremutual.ca"
+      },
+      "result": [
+       {
+        "id": "m-dana-2",
+        "thread_id": "t-dana-2",
+        "sender": "Dana Whitfield <dana.whitfield@lakeshoremutual.ca>",
+        "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+        "subject": "Re: Claim 44-1932: photos received"
+       }
+      ]
+     }
+    ]
+   }
   }
  }
 }

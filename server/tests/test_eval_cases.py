@@ -68,7 +68,7 @@ def test_load_cases_reads_valid_cases(tmp_path: Path) -> None:
         ({"message": 5}, "message must be a string"),
         ({"id": " "}, "id and history_variant must be non-empty"),
         ({"irreversible": "yes"}, "irreversible a bool"),
-        ({"group": "D", "irreversible": False}, "group D cases are irreversible"),
+        ({"group": "C", "irreversible": False}, "group C cases are irreversible"),
         ({"roster_agents": ["a1"]}, "unexpected keyword argument 'roster_agents'"),
         ({"must_mention": "Alice"}, "must_mention must be a list"),
         ({"gold": {"ask": ["a1"]}}, "invalid gold"),

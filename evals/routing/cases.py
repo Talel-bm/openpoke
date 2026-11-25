@@ -13,8 +13,9 @@ from typing import Any, Dict, List
 
 GROUPS = tuple("ABCDEFGH")
 SPLITS = ("dev", "test")
-# Groups whose requests are always sends (C: "yep send it", D: reply to the underwriter).
-IRREVERSIBLE_GROUPS = ("C", "D")
+# Groups whose requests are always sends (C: "yep send it"). Group D refers to a role
+# ("the adjuster"), which can be a question as well as a reply, so it may be reversible.
+IRREVERSIBLE_GROUPS = ("C",)
 _AGENT_ID = re.compile("a[1-9][0-9]*")
 
 
