@@ -32,14 +32,21 @@ DEFAULT_APP_NAME = "OpenPoke Server"
 DEFAULT_APP_VERSION = "0.3.0"
 
 # Routing designs for the interaction agent. D0 is upstream behaviour.
-ROUTING_DESIGNS = ("D0", "D1", "D2")
+ROUTING_DESIGNS = ("D0", "D1", "D2", "D3")
 # Designs with a partial agent view, search_agents and create_agent (no silent creation).
-VIEW_DESIGNS = ("D2",)
+VIEW_DESIGNS = ("D2", "D3")
 
 
 def _env_int(name: str, fallback: int) -> int:
     try:
         return int(os.getenv(name, str(fallback)))
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _env_float(name: str, fallback: float) -> float:
+    try:
+        return float(os.getenv(name, str(fallback)))
     except (TypeError, ValueError):
         return fallback
 
@@ -81,7 +88,8 @@ class Settings(BaseModel):
     user_identities_raw: str = Field(default=os.getenv("USER_IDENTITIES", ""))
 
     # Routing design: D0 = upstream (agent names only), D1 = every agent's card,
-    # D2 = cards of the hot set and the best matches, plus search_agents and create_agent.
+    # D2 = cards of the hot set and the best matches, plus search_agents and create_agent;
+    # D3 = D2 plus every agent's open items.
     routing_design: str = Field(default=os.getenv("ROUTING_DESIGN") or "D0", validate_default=True)
 
     @field_validator("routing_design")
@@ -96,6 +104,14 @@ class Settings(BaseModel):
     hot_set_size: int = Field(default=_env_int("HOT_SET_SIZE", 3))
     view_k: int = Field(default=_env_int("VIEW_K", 8))
     search_limit: int = Field(default=_env_int("SEARCH_LIMIT", 10))
+    # D3: lines in the <open_items> block (every agent's open drafts and reminders).
+    open_items_max: int = Field(default=_env_int("OPEN_ITEMS_MAX", 12))
+    # D3 resolver: an agent is a likely owner from this score up; owners closer than the margin
+    # can't be told apart. Placeholders until tuned on the dev split.
+    route_min_score: float = Field(default=_env_float("ROUTE_MIN_SCORE", 0.5))
+    ambiguity_margin: float = Field(default=_env_float("AMBIGUITY_MARGIN", 0.15))
+    # Similarity (difflib ratio) from which a word in a request matches a word of a person's name.
+    name_match_threshold: float = Field(default=_env_float("NAME_MATCH_THRESHOLD", 0.8))
 
     @property
     def cors_allow_origins(self) -> List[str]:

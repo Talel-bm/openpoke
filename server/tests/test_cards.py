@@ -87,6 +87,74 @@ def test_render_card_keeps_open_items_on_one_short_line() -> None:
     assert '..."; reminder 9</agent>' in rendered
 
 
+def _draft(draft_id: str, subject: str, created_at: str) -> dict:
+    return {"draft_id": draft_id, "to": "x@y.ca", "subject": subject, "created_at": created_at}
+
+
+def test_render_open_items_orders_drafts_newest_first_then_reminders_soonest_first() -> None:
+    old_draft, new_draft = _draft("d1", "Old", "2026-11-01 09:00:00"), _draft("d2", "New", "2026-11-20 09:00:00")
+    records = [
+        _record(open={
+            "drafts": [old_draft],
+            "triggers": [{"trigger_id": 7, "summary": "Pay rent", "next": "2026-12-01"}],
+        }),
+        _record(id="a31", open={
+            "drafts": [new_draft],
+            "triggers": [{"trigger_id": 8, "summary": None, "next": None}, {"trigger_id": 9, "next": "2026-11-28"}],
+        }),
+    ]
+
+    assert cards.render_open_items(records, 12).split("\n") == [
+        'a31: draft to x@y.ca "New" created 2026-11-20',
+        'a12: draft to x@y.ca "Old" created 2026-11-01',
+        "a31: reminder 9 next 2026-11-28",
+        'a12: reminder 7 "Pay rent" next 2026-12-01',
+        "a31: reminder 8",  # no next time: last
+    ]
+
+
+def test_render_open_items_ties_keep_roster_order_and_undated_drafts_go_last() -> None:
+    same = "2026-11-20 09:00:00"
+    records = [
+        _record(open={"drafts": [_draft("d1", "Undated", ""), _draft("d2", "First", same)], "triggers": []}),
+        _record(id="a31", status="archived", open={"drafts": [_draft("d3", "Second", same)], "triggers": []}),
+    ]
+
+    assert cards.render_open_items(records, 12).split("\n") == [
+        'a12: draft to x@y.ca "First" created 2026-11-20',
+        'a31: draft to x@y.ca "Second" created 2026-11-20',  # archived agents' drafts are still open
+        'a12: draft to x@y.ca "Undated" created ?',
+    ]
+
+
+@pytest.mark.parametrize(
+    "limit, shown, footer",
+    [(3, 3, "1 more open item not shown"), (2, 2, "2 more open items not shown"), (0, 0, "4 more open items not shown"),
+     (-1, 0, "4 more open items not shown")],
+)
+def test_render_open_items_caps_the_lines_and_counts_the_rest(limit: int, shown: int, footer: str) -> None:
+    drafts = [_draft(f"d{n}", f"Draft {n}", f"2026-11-0{n} 09:00:00") for n in range(1, 5)]
+    lines = cards.render_open_items([_record(open={"drafts": drafts, "triggers": []})], limit).split("\n")
+
+    assert len(lines) == shown + 1 and lines[-1] == footer
+    assert shown == 0 or lines[0].startswith('a12: draft to x@y.ca "Draft 4"')
+
+
+def test_render_open_items_skips_or_tolerates_hand_edited_values() -> None:
+    drafts = ["not a draft", {"to": 5, "subject": 7, "created_at": 123}]
+    record = _record(open={"drafts": drafts, "triggers": [None, {"trigger_id": 1, "next": 5}]})
+
+    expected = ['a12: draft to 5 "7" created 123', "a12: reminder 1 next 5"]
+    assert cards.render_open_items([record], 12).split("\n") == expected
+
+
+def test_render_open_items_none_and_escaping() -> None:
+    assert cards.render_open_items([_record(), _record(id="a13")], 12) == "None"
+    record = _record(open={"drafts": [_draft("d1", "<b>Quote</b> & terms", "2026-11-01")], "triggers": []})
+    expected = 'a12: draft to x@y.ca "&lt;b&gt;Quote&lt;/b&gt; &amp; terms" created 2026-11-01'
+    assert cards.render_open_items([record], 12) == expected
+
+
 # --- summary -----------------------------------------------------------------
 
 

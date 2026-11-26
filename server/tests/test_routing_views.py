@@ -15,9 +15,10 @@ from typing import Any, Iterator, List
 import pytest
 from pydantic import ValidationError
 
+from evals.routing.world import install, load_world
 from server.agents.interaction_agent import agent, tools
 from server.agents.interaction_agent.agent import _render_active_agents
-from server.agents.interaction_agent.routing_prompt import ROUTING_EDITS, apply_routing_edits
+from server.agents.interaction_agent.routing_prompt import D3_EDITS, ROUTING_EDITS, apply_routing_edits
 from server.config import Settings, get_settings
 from server.services.conversation import get_conversation_log
 from server.services.execution import get_agent_roster, get_execution_agent_logs
@@ -162,8 +163,9 @@ def test_find_agent_by_id_returns_a_copy(executed: List[str]) -> None:
 
 def test_routing_design_setting_is_checked() -> None:
     assert Settings(routing_design=" d1 ").routing_design == "D1"
-    for bad in ("D9", "D3", ""):  # D3 is accepted once it is built
-        with pytest.raises(ValidationError, match="ROUTING_DESIGN must be one of D0, D1, D2"):
+    assert Settings(routing_design="D3").routing_design == "D3"
+    for bad in ("D9", "D4", ""):
+        with pytest.raises(ValidationError, match="ROUTING_DESIGN must be one of D0, D1, D2, D3"):
             Settings(routing_design=bad)
 
 
@@ -179,7 +181,7 @@ def test_routing_design_from_env_is_checked_at_startup(tmp_path: Path, value: st
     if ok:
         assert done.returncode == 0 and done.stdout.strip() == "D1"
     else:
-        assert done.returncode != 0 and "ROUTING_DESIGN must be one of D0, D1, D2, got 'D9'" in done.stderr
+        assert done.returncode != 0 and "ROUTING_DESIGN must be one of D0, D1, D2, D3, got 'D9'" in done.stderr
 
 
 def _call(tool: str, /, **args: Any) -> tools.ToolResult:
@@ -209,6 +211,19 @@ def test_d0_prompt_does_not_depend_on_the_routing_anchors(monkeypatch: pytest.Mo
     monkeypatch.setattr(agent, "SYSTEM_PROMPT", "an upstream prompt without the anchors")
     _design(monkeypatch, "D0")
     assert agent.build_system_prompt() == "an upstream prompt without the anchors"
+
+
+def test_d3_prompt_is_d2_plus_its_own_edits(monkeypatch: pytest.MonkeyPatch) -> None:
+    _design(monkeypatch, "D2")
+    d2 = agent.build_system_prompt()
+    _design(monkeypatch, "D3")
+    d3 = agent.build_system_prompt()
+    for old, new in D3_EDITS:
+        assert d2.count(old) == 1 and d3.count(new) == 1
+        assert d3.replace(new, old) == d2  # nothing else differs
+    assert "`<open_items>`" in d3 and "`<open_items>`" not in d2
+    _design(monkeypatch, "D2")
+    assert agent.build_system_prompt() == d2  # building D3's prompt didn't replace D2's
 
 
 def test_routing_edits_fail_when_an_anchor_is_missing() -> None:
@@ -300,3 +315,73 @@ def test_view_tools_do_not_exist_before_d2(monkeypatch: pytest.MonkeyPatch, exec
     for name, args in (("create_agent", {"name": "Gym", "instructions": "x", "reason": "y"}), ("search_agents", {"query": "x"})):
         assert _call(name, **args).payload == {"error": f"Unknown tool: {name}"}
     assert executed == [] and _state() == before
+
+
+def test_d3_tools_are_d2_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    _design(monkeypatch, "D2")
+    d2 = tools.get_tool_schemas()
+    _design(monkeypatch, "D3")
+    assert tools.get_tool_schemas() == d2
+
+
+@pytest.mark.parametrize("design", ["D0", "D1", "D2", "D3"])
+def test_d3_blocks_only_in_d3(monkeypatch: pytest.MonkeyPatch, executed: List[str], design: str) -> None:
+    _design(monkeypatch, design)
+    content = agent.prepare_message_with_history("hi", "")[0]["content"]
+
+    if design != "D3":
+        assert "<open_items>" not in content and "<routing_hints>" not in content
+        return
+    order = ["</active_agents>", "<open_items>", "<routing_hints>", "<new_user_message>"]
+    assert [content.index(tag) for tag in order] == sorted(content.index(tag) for tag in order)
+    assert "<open_items>\nNone\n</open_items>" in content and "<routing_hints>\nNone\n</routing_hints>" in content
+
+
+def test_d3_hints_only_on_user_turns(monkeypatch: pytest.MonkeyPatch, executed: List[str]) -> None:
+    _design(monkeypatch, "D3")
+    log = get_conversation_log()
+    log.clear()
+    try:
+        log.record_user_message("Ask #a2 and #a1")  # the runtime logs the message before building the prompt
+        user_turn = agent.prepare_message_with_history("Ask #a2 and #a1", "")[0]["content"]
+        agent_turn = agent.prepare_message_with_history("Done.", "", message_type="agent")[0]["content"]
+    finally:
+        log.clear()
+
+    assert "<routing_hints>\nSeveral owners match: a1 (id a1) and a2 (id a2)\n</routing_hints>" in user_turn
+    assert "<routing_hints>\nNone\n</routing_hints>" in agent_turn
+
+
+def test_d3_hints_are_escaped(monkeypatch: pytest.MonkeyPatch, executed: List[str]) -> None:
+    _design(monkeypatch, "D3")
+    monkeypatch.setattr(agent, "render_hints", lambda *_args: 'Likely owner: a1 (draft "<b>Quote</b> & terms")')
+    content = agent.prepare_message_with_history("hi", "")[0]["content"]
+    assert 'Likely owner: a1 (draft "&lt;b&gt;Quote&lt;/b&gt; &amp; terms")' in content
+
+
+@pytest.mark.parametrize(
+    "history, message, hints",
+    [  # dev cases C01, C02, B01; the hints only, not the gold labels' outcome
+        ("draft_chen", "Yep, send it.", "Likely owner: a1 (owns the open draft to alice@chensbistro.ca"),
+        ("two_drafts", "Yep, send it.", "Several owners match: a1 (owns the open draft"),
+        ("none", "Email Alice the updated documents.", "Several owners match: a1 (first name of Alice Chen) and a2"),
+    ],
+)
+def test_d3_blocks_on_the_real_world(monkeypatch: pytest.MonkeyPatch, history: str, message: str, hints: str) -> None:
+    world = load_world(Path(__file__).resolve().parents[2] / "evals" / "routing" / "fixtures" / "world.json")
+    monkeypatch.setattr(get_settings(), "user_identities_raw", ",".join(world["user"]["identities"]))
+    _design(monkeypatch, "D3")
+    install(world, 400, history)
+    try:
+        get_conversation_log().record_user_message(message)
+        content = agent.prepare_message_with_history(message, "")[0]["content"]
+    finally:
+        get_agent_roster().clear()
+        get_execution_agent_logs().clear_all()
+        get_conversation_log().clear()
+
+    assert content.split("<routing_hints>\n")[1].startswith(hints)
+    items = content.split("<open_items>\n")[1].split("\n</open_items>")[0].split("\n")
+    if history == "two_drafts":  # every open draft is listed, with the agent that owns it
+        assert sorted(line.split(":")[0] for line in items) == ["a1", "a8"]
+        assert all(" draft to " in line for line in items)

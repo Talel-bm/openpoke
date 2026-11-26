@@ -128,18 +128,47 @@ def render_card(record: Dict[str, Any]) -> str:
     return f'<agent id="{agent_id}" name="{name}" last_active="{last_active}">{body}</agent>'
 
 
+def render_open_items(records: List[Dict[str, Any]], limit: int) -> str:
+    """Every agent's open items, one per line: drafts newest first, then reminders next to fire first.
+
+    Reminders have no creation time, so they can't be ordered by age. At most limit
+    lines; a last line counts the rest. Times sort as strings: created_at is always
+    "%Y-%m-%d %H:%M:%S" (roster) and next is always UTC with a "Z" (trigger storage).
+    Ties keep roster order. Items that aren't objects (a hand-edited roster) are skipped.
+    """
+    drafts = [(record["id"], d) for record in records for d in record["open"]["drafts"] if isinstance(d, dict)]
+    drafts.sort(key=lambda item: str(item[1].get("created_at") or ""), reverse=True)  # no created_at: last
+    triggers = [(record["id"], t) for record in records for t in record["open"]["triggers"] if isinstance(t, dict)]
+    triggers.sort(key=lambda item: str(item[1].get("next") or "~"))  # no next time: last
+    lines = [
+        f'{agent_id}: {_render_draft(draft)} created {str(draft.get("created_at") or "?")[:10]}'
+        for agent_id, draft in drafts
+    ]
+    lines += [f"{agent_id}: {_render_trigger(trigger)}" for agent_id, trigger in triggers]
+    shown = lines[: max(limit, 0)]
+    hidden = len(lines) - len(shown)
+    lines = [escape(line, quote=False) for line in shown]
+    if hidden:
+        lines.append(f"{hidden} more open item{'s' if hidden != 1 else ''} not shown")
+    return "\n".join(lines) or "None"
+
+
 def _render_open_items(open_items: Dict[str, Any]) -> List[str]:
-    rendered: List[str] = []
-    for draft in open_items.get("drafts", []):
-        rendered.append(f'draft to {draft.get("to") or "?"} "{trim(draft.get("subject") or "", 80)}"')
-    for trigger in open_items.get("triggers", []):
-        text = f'reminder {trigger.get("trigger_id")}'
-        if trigger.get("summary"):
-            text += f' "{trigger["summary"]}"'
-        if trigger.get("next"):
-            text += f' next {trigger["next"]}'
-        rendered.append(text)
-    return rendered
+    rendered = [_render_draft(draft) for draft in open_items.get("drafts", [])]
+    return rendered + [_render_trigger(trigger) for trigger in open_items.get("triggers", [])]
+
+
+def _render_draft(draft: Dict[str, Any]) -> str:
+    return f'draft to {draft.get("to") or "?"} "{trim(str(draft.get("subject") or ""), 80)}"'
+
+
+def _render_trigger(trigger: Dict[str, Any]) -> str:
+    text = f'reminder {trigger.get("trigger_id")}'
+    if trigger.get("summary"):
+        text += f' "{trigger["summary"]}"'
+    if trigger.get("next"):
+        text += f' next {trigger["next"]}'
+    return text
 
 
 __all__ = [
@@ -149,5 +178,6 @@ __all__ = [
     "extract_people",
     "merge_unique",
     "render_card",
+    "render_open_items",
     "trim",
 ]

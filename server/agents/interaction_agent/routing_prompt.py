@@ -1,9 +1,9 @@
-"""Routing edits to the interaction agent's system prompt (D2).
+"""Routing edits to the interaction agent's system prompt (D2 and D3).
 
 system_prompt.md stays untouched, so D0 and D1 send upstream's prompt byte for byte.
-D2 applies these (upstream text -> replacement) pairs; each upstream text must occur
-exactly once, so an upstream change to the prompt fails loudly instead of silently
-dropping an edit.
+D2 and D3 apply these (upstream text -> replacement) pairs, and D3 then applies its own;
+each text replaced must occur exactly once, so an upstream change to the prompt fails
+loudly instead of silently dropping an edit.
 """
 
 from __future__ import annotations
@@ -50,9 +50,29 @@ ROUTING_EDITS: List[Tuple[str, str]] = [
 ]
 
 
-def apply_routing_edits(prompt: str) -> str:
-    """The prompt with every routing edit applied; raises ValueError if an anchor isn't found exactly once."""
-    for old, new in ROUTING_EDITS:
+# D3 only, applied after ROUTING_EDITS and kept apart from them, so D3 can be measured without
+# its own prompt text. The routing section's end (the next heading) occurs once after ROUTING_EDITS;
+# each replacement keeps it at its end, so later D3 lines extend this one replacement.
+_ROUTING_SECTION_END = "\nSend Message to User Tool Usage\n"
+D3_EDITS: List[Tuple[str, str]] = [
+    (
+        _ROUTING_SECTION_END,
+        "- `<open_items>` lists every agent's open drafts and active reminders. Each line starts with the id of the"
+        " agent that owns the item, even when that agent is not in `<active_agents>`. When the user refers to a"
+        " draft or reminder (\"send it\", \"the draft\"), send the request to the agent that owns it. If more than"
+        " one item could be meant, ask the user which one.\n"
+        "- `<routing_hints>` names the agents that the request's email addresses, agent ids, open drafts or"
+        " people's names point to. \"Likely owner\" means one agent matches clearly: send the work there unless"
+        " the request is clearly new work. \"Several owners match\" means the evidence fits more than one agent:"
+        " ask the user which one before anything is sent.\n" + _ROUTING_SECTION_END,
+    ),
+]
+
+
+def apply_routing_edits(prompt: str, design: str = "D2") -> str:
+    """The prompt with the design's routing edits applied; raises ValueError if an anchor isn't found exactly once."""
+    edits = ROUTING_EDITS + D3_EDITS if design == "D3" else ROUTING_EDITS
+    for old, new in edits:
         count = prompt.count(old)
         if count != 1:
             raise ValueError(f"routing prompt anchor found {count} times, expected once: {old[:60]!r}")
