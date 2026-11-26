@@ -133,6 +133,64 @@ def test_a_failed_decision_call_lets_the_agent_try_again(monkeypatch: pytest.Mon
     assert result["dispatches"] == [{"agent_id": "a2", "created": False}]
 
 
+def test_create_agent_decides_and_is_recorded_as_created(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(_tool_turn(("create_agent", {"name": "Gym membership", "instructions": "Cancel", "reason": "new"})))
+    result = _run(monkeypatch, model, _case())
+
+    assert result["dispatches"] == [{"agent_id": "a4", "created": True}] and result["llm_calls"] == 1
+
+
+def test_a_reply_alongside_a_search_does_not_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_user", {"message": "On it, checking."}), ("search_agents", {"query": "dentist"})),
+        _tool_turn(("send_message_to_agent", {"agent_id": "a2", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2 and result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def test_asking_after_a_search_is_the_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_user", {"message": "Checking."}), ("search_agents", {})),  # a failed search
+        _tool_turn(("send_message_to_user", {"message": "Which Alice do you mean?"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2 and result["dispatches"] == []
+    assert result["reply"] == "Which Alice do you mean?"
+
+
+def test_a_dispatch_alongside_a_search_does_not_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One task sent, an owner sought for a second: the create in the next turn must be seen.
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_agent", {"agent_id": "a2", "instructions": "Move it"}),
+                   ("search_agents", {"query": "gym"})),
+        _tool_turn(("create_agent", {"name": "Gym membership", "instructions": "Cancel", "reason": "new"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2
+    assert result["dispatches"] == [{"agent_id": "a2", "created": False}, {"agent_id": "a4", "created": True}]
+
+
+def test_unknown_agent_lets_the_agent_try_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_agent", {"agent_name": "Gym membership", "instructions": "Cancel"})),
+        _tool_turn(("create_agent", {"name": "Gym membership", "instructions": "Cancel", "reason": "new"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    first = result["tool_calls"][0]
+    assert not first["success"] and first["result"]["error"].startswith("UNKNOWN_AGENT")
+    assert result["llm_calls"] == 2 and result["dispatches"] == [{"agent_id": "a4", "created": True}]
+
+
 def test_usage_and_the_request_shape_are_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     model = _ScriptedModel(_text_turn("Done."))
     result = _run(monkeypatch, model, _case())
@@ -199,14 +257,16 @@ def test_post_gives_up_on_client_errors_and_after_the_last_retry(monkeypatch: py
 # --- estimate and prices -----------------------------------------------------
 
 
-def test_estimate_grows_with_the_roster_and_follows_the_formula() -> None:
+@pytest.mark.parametrize("design, calls", [("D0", 1.2), ("D1", 1.2), ("D2", 1.2)])
+def test_estimate_grows_with_the_roster_and_follows_the_formula(monkeypatch: pytest.MonkeyPatch, design: str, calls: float) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", design)
     cases = [_case(), _case(id="c2", message="Send it")]
     estimate = harness.estimate_cost(copy.deepcopy(_WORLD), cases, [3, 40], 2, (1e-6, 5e-6))
 
     assert estimate[40]["prompt_tokens"] > estimate[3]["prompt_tokens"] > 1000  # system prompt + tools at least
     row = estimate[3]
-    assert row["decisions"] == 4
-    assert row["cost_usd"] == pytest.approx((row["prompt_tokens"] * 1e-6 + 300 * 5e-6) * 1.2 * 4, rel=1e-3)
+    assert row["decisions"] == 4 and row["calls_per_decision"] == calls
+    assert row["cost_usd"] == pytest.approx((row["prompt_tokens"] * 1e-6 + 300 * 5e-6) * calls * 4, rel=1e-3)
 
 
 def test_fetch_prices_reads_the_model_list_and_tolerates_network_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,10 +328,29 @@ def eval_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.setattr(run_module, name, tmp_path / path)
     monkeypatch.setenv("OPENPOKE_DATA_DIR", os.environ["OPENPOKE_DATA_DIR"])
     monkeypatch.delenv("USER_IDENTITIES", raising=False)
+    monkeypatch.setenv("ROUTING_DESIGN", "D0")  # recorded, so main()'s change is undone
     return tmp_path
 
 
 _ARGS = ["--design", "D0", "--split", "dev", "--sizes", "3,40", "--price-in", "1", "--price-out", "5"]
+
+
+def test_main_refuses_a_design_server_was_not_started_with(eval_files: Path) -> None:
+    # In this process server was imported long ago, with D0: main() can no longer switch it.
+    with pytest.raises(SystemExit, match="server runs routing design D0, not --design D2"):
+        run_module.main(["--design", "D2", *_ARGS[2:], "--dry-run"])
+    assert os.environ["ROUTING_DESIGN"] == "D2"
+
+
+def test_main_sets_the_design_before_server_is_imported(tmp_path: Path) -> None:
+    repo = Path(__file__).resolve().parents[2]
+    code = ("from evals.routing.run import main; "
+            "raise SystemExit(main(['--design', 'D2', '--split', 'dev', '--sizes', '25', "
+            "'--price-in', '1', '--price-out', '5', '--max-cost', '1000', '--dry-run']))")
+    env = {**os.environ, "OPENPOKE_DATA_DIR": str(tmp_path), "ROUTING_DESIGN": "D0"}  # main() overrides it
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=repo, env=env, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert "total estimate" in done.stdout
 
 
 def test_main_refuses_a_split_without_cases(eval_files: Path) -> None:

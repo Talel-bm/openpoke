@@ -2,8 +2,9 @@
 
     uv run python -m evals.routing.run --design D0 --split dev --sizes 25,400 --repeats 2
 
-`server` binds its data dir and user identities at import time, so main() sets
-both before importing anything under server/ (the harness and the world builder).
+`server` binds its data dir, user identities and routing design at import time, so
+main() sets all three before importing anything under server/ (the harness and the
+world builder).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ WORLD_PATH = ROUTING_DIR / "fixtures" / "world.json"
 CASES_PATH = ROUTING_DIR / "cases" / "cases.jsonl"
 RUNS_DIR = ROUTING_DIR / "runs"
 SPEND_PATH = ROUTING_DIR / "SPEND.md"
-DESIGNS = ("D0",)  # D1-D3 are added with their harness support
+DESIGNS = ("D0", "D1", "D2")  # D3 is added with its harness support
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 FROZEN_TAG = "frozen-test"
 _SPEND_HEADER = (
@@ -62,6 +63,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     data_dir = tempfile.mkdtemp(prefix="openpoke-eval-")
     os.environ["OPENPOKE_DATA_DIR"] = data_dir
     os.environ["USER_IDENTITIES"] = ",".join(identities)
+    os.environ["ROUTING_DESIGN"] = args.design
     try:
         return _run(args, cases)
     finally:
@@ -73,6 +75,9 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
     from .world import load_world
     from server.config import get_settings
 
+    design = get_settings().routing_design
+    if design != args.design:  # server was imported before main() set ROUTING_DESIGN
+        raise SystemExit(f"server runs routing design {design}, not --design {args.design}")
     world = load_world(WORLD_PATH)
     prices = resolve_prices(args, harness.fetch_prices)
     estimate = harness.estimate_cost(world, cases, args.sizes, args.repeats, prices)
@@ -153,7 +158,8 @@ def print_estimate(estimate: Dict[int, Dict[str, float]]) -> float:
     for size, row in estimate.items():
         print(f"{size:>4}  {row['prompt_tokens']:>13}  {row['decisions']:>9}  {row['cost_usd']:>12.4f}")
     total = sum(row["cost_usd"] for row in estimate.values())
-    print(f"total estimate: ${total:.4f} (no cache discount; ~1.2 model calls per decision)")
+    calls = next(iter(estimate.values()))["calls_per_decision"]
+    print(f"total estimate: ${total:.4f} (no cache discount; ~{calls} model calls per decision assumed)")
     return total
 
 

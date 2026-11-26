@@ -20,6 +20,7 @@ import httpx
 from server.agents.interaction_agent import tools as ia_tools
 from server.agents.interaction_agent.agent import build_system_prompt, prepare_message_with_history
 from server.agents.interaction_agent.runtime import InteractionAgentRuntime
+from server.config import get_settings
 from server.services.conversation import get_conversation_log
 from server.services.execution import get_agent_roster
 
@@ -28,13 +29,18 @@ from .world import World, install
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 # A successful call to one of these is the turn's decision; the next model call is skipped.
-DECISION_TOOLS = ("send_message_to_agent", "send_message_to_user", "send_draft", "wait")
+# Exception (D2): a turn that called search_agents (even a failed search) never decides, since the
+# agent is still looking: it may have sent one task and be looking for the owner of another.
+DECISION_TOOLS = ("send_message_to_agent", "create_agent", "send_message_to_user", "send_draft", "wait")
+_DISPATCH_TOOLS = ("send_message_to_agent", "create_agent")
 _RETRY_DELAYS = (2.0, 4.0, 8.0)
 _RETRY_STATUSES = (429, 500, 502, 503, 504)
 # Estimate inputs: no cache discount, and most decisions take one call. Not a bound: a
 # decision can take up to 8 calls, so run.py also stops when actual spend passes --max-cost.
 _CHARS_PER_TOKEN = 3.5
-_CALLS_PER_DECISION = 1.2
+# Dev runs measured 1.00 (D0, D1) and 1.11-1.12 (D2, with search_agents); per design so a
+# design that retries more (D3's gate) can differ.
+_CALLS_PER_DECISION = {"D0": 1.2, "D1": 1.2, "D2": 1.2}
 _OUTPUT_TOKENS = 300
 _NO_TOOL_CALLS = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
 
@@ -47,10 +53,9 @@ class EvalRuntime(InteractionAgentRuntime):
         self.model = model
         self.llm_calls: List[Dict[str, Any]] = []
         self.tool_calls: List[Dict[str, Any]] = []
-        self.decided = False
 
     async def _make_llm_call(self, system_prompt: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
-        if self.decided:
+        if self._decided():
             return _NO_TOOL_CALLS  # ends the loop without another model call
         payload = {
             "model": self.model,
@@ -74,10 +79,15 @@ class EvalRuntime(InteractionAgentRuntime):
             "turn": len(self.llm_calls), "name": tool_call.name, "arguments": tool_call.arguments,
             "success": result.success, "result": result.payload,
         })
-        # A failed call (bad arguments, later a gate refusal) leaves the agent free to try again.
-        if tool_call.name in DECISION_TOOLS and result.success:
-            self.decided = True
         return result
+
+    def _decided(self) -> bool:
+        """Whether the last turn decided. A failed call (bad arguments, UNKNOWN_AGENT, later a
+        gate refusal) leaves the agent free to try again."""
+        turn = [c for c in self.tool_calls if c["turn"] == len(self.llm_calls)]
+        if any(c["name"] == "search_agents" for c in turn):
+            return False
+        return any(c["success"] and c["name"] in DECISION_TOOLS for c in turn)
 
 
 async def post_chat_completion(payload: Dict[str, Any], api_key: str) -> Dict[str, Any]:
@@ -122,6 +132,7 @@ def run_case(world: World, case: Case, size: int, model: str) -> Dict[str, Any]:
 def estimate_cost(world: World, cases: List[Case], sizes: List[int], repeats: int, prices: Tuple[float, float]) -> Dict[int, Dict[str, float]]:
     """Estimated cost per size from the real rendered prompts (one install per size and history)."""
     price_in, price_out = prices
+    calls_per_decision = _CALLS_PER_DECISION[get_settings().routing_design]
     tools_chars = len(json.dumps(ia_tools.get_tool_schemas()))
     per_size: Dict[int, Dict[str, float]] = {}
     for size in sizes:
@@ -137,7 +148,8 @@ def estimate_cost(world: World, cases: List[Case], sizes: List[int], repeats: in
         per_size[size] = {
             "prompt_tokens": round(prompt_tokens),
             "decisions": len(cases) * repeats,
-            "cost_usd": per_call * _CALLS_PER_DECISION * len(cases) * repeats,
+            "calls_per_decision": calls_per_decision,
+            "cost_usd": per_call * calls_per_decision * len(cases) * repeats,
         }
     return per_size
 
@@ -157,10 +169,10 @@ def fetch_prices(model: str) -> Optional[Tuple[float, float]]:
 
 
 def _dispatches(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Agent id and create/reuse for each successful send_message_to_agent, in order."""
+    """Agent id and create/reuse for each successful send_message_to_agent or create_agent, in order."""
     dispatches = []
     for call in tool_calls:
-        if call["name"] == "send_message_to_agent" and call["success"]:
+        if call["name"] in _DISPATCH_TOOLS and call["success"]:
             record = get_agent_roster().find_agent(call["result"]["agent_name"])
             dispatches.append({
                 "agent_id": record["id"] if record else None,
