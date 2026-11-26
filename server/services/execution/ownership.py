@@ -1,7 +1,7 @@
 """Ownership keys: which threads, messages, drafts, triggers and people an agent has acted on.
 
 record_tool_use runs on every execution-agent tool call, before the log truncates
-the arguments and result (SPEC 4.3). Results are parsed defensively: Composio
+the arguments and result. Results are parsed defensively: Composio
 wraps Gmail resources in several envelopes (data, response_data, items, result),
 so ids are found by walking the result for the resource's shape. Anything
 unrecognised is ignored and logged at debug level; this never raises into the agent.
@@ -134,7 +134,7 @@ def _create_draft(args: Dict[str, Any], result: Any, now: str) -> OwnershipUpdat
 def _close_draft(args: Dict[str, Any], result: Any, now: str) -> OwnershipUpdate:
     # The draft id becomes a key even if another agent created it: keys record what
     # an agent acted on. Whether an agent may send a draft it didn't create is
-    # decided by the execution guards (SPEC 5, D3), not here.
+    # decided by the execution guards (D3), not here.
     update = _message_keys(result)
     draft_id = _str(args.get("draft_id"))
     if draft_id:

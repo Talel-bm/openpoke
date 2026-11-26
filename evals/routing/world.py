@@ -1,4 +1,4 @@
-"""Eval world: install target agents, filler agents and a conversation history (SPEC 9.2).
+"""Eval world: install target agents, filler agents and a conversation history.
 
 Everything is written through the production writers (the agent log store, the
 execution agent's tool recording with its ownership hook, the roster, the

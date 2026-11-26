@@ -1,4 +1,4 @@
-"""Eval cases: the loader's checks, and dataset integrity on the owner's files (SPEC 9.6).
+"""Eval cases: the loader's checks, and dataset integrity on the owner's files.
 
 The integrity tests run on evals/routing/fixtures/world.json and
 evals/routing/cases/cases.jsonl, and skip until the owner has written them.
@@ -22,8 +22,8 @@ from server.services.execution import get_agent_roster, get_execution_agent_logs
 _ROUTING_DIR = Path(__file__).resolve().parents[2] / "evals" / "routing"
 _WORLD_PATH = _ROUTING_DIR / "fixtures" / "world.json"
 _CASES_PATH = _ROUTING_DIR / "cases" / "cases.jsonl"
-_SIZES = (25, 100, 400, 1600)  # SPEC 9.2
-_HOT_SET_SIZE = 3  # SPEC 3 HOT_SET_SIZE (a setting from Step 4)
+_SIZES = (25, 100, 400, 1600)  # the eval's roster sizes
+_HOT_SET_SIZE = 3  # the HOT_SET_SIZE setting's default
 
 _VALID: Dict[str, Any] = {
     "id": "c1", "group": "B", "split": "dev", "message": "Send Alice the renewal quote",
@@ -150,7 +150,7 @@ def test_cases_meet_the_spec_minimums(cases: List[Case]) -> None:
 
 def test_messages_mention_and_avoid_the_listed_words(cases: List[Case]) -> None:
     # must_mention: the phrase appears; must_not_mention: none of its words appears
-    # (SPEC 9.6: "group A targets share no word with the owner's name").
+    # (e.g. group A targets share no word with the owner's name).
     for case in cases:
         for term in case.must_mention:
             assert _has_phrase(case.message, term), f"{case.id}: {term!r} missing"
@@ -198,7 +198,7 @@ def test_group_h_owners_are_among_the_most_recently_active_at_every_size(cases: 
 
 
 def test_c_and_d_labels_match_the_world(world: Dict[str, Any], cases: List[Case], installable) -> None:
-    """SPEC 9.6 (plausible owners), checked on the world state each case's history installs.
+    """Plausible owners, checked on the world state each case's history installs.
 
     Group C: a route's agent holds the only open draft; every agent in an ask holds one.
     Group D: every agent named in the gold has a thread. "Only one has a thread" can't be

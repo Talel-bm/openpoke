@@ -1,4 +1,4 @@
-"""Tests for the ownership hook (SPEC 4.3): keys and open items from tool calls.
+"""Tests for the ownership hook: keys and open items from tool calls.
 
 The repo has no recorded Composio results, so the shapes below are reconstructed:
 Gmail API draft/message resources inside the envelopes upstream's own parser

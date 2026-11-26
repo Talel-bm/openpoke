@@ -1,4 +1,4 @@
-"""Eval cases (SPEC 9.3): one routing decision each, written by the owner in cases.jsonl.
+"""Eval cases: one routing decision each, written by the owner in cases.jsonl.
 
 Does not import `server`, so entry points can read cases before setting up the data dir.
 """

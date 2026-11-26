@@ -86,7 +86,7 @@ class ExecutionBatchManager:
         finally:
             self._pending.pop(request_id, None)
 
-        # Rebuild the agent's card from its log, whatever the outcome (SPEC 4.2).
+        # Rebuild the agent's card from its log, whatever the outcome.
         # Off the event loop: it reads the log and may wait for the roster lock.
         if not await asyncio.to_thread(get_agent_roster().refresh_card, agent_name):
             logger.warning(f"[{agent_name}] Card not refreshed")

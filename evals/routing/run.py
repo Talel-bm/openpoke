@@ -1,4 +1,4 @@
-"""Run the routing eval (SPEC 9.5): estimate the cost, refuse over budget, run each case, write decisions.
+"""Run the routing eval: estimate the cost, refuse over budget, run each case, write decisions.
 
     uv run python -m evals.routing.run --design D0 --split dev --sizes 25,400 --repeats 2
 
@@ -27,8 +27,8 @@ WORLD_PATH = ROUTING_DIR / "fixtures" / "world.json"
 CASES_PATH = ROUTING_DIR / "cases" / "cases.jsonl"
 RUNS_DIR = ROUTING_DIR / "runs"
 SPEND_PATH = ROUTING_DIR / "SPEND.md"
-DESIGNS = ("D0",)  # D1-D3 are added with their code (Steps 4 and 5)
-DEFAULT_MODEL = "anthropic/claude-haiku-5.5"  # SPEC 9.7
+DESIGNS = ("D0",)  # D1-D3 are added with their harness support
+DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 FROZEN_TAG = "frozen-test"
 _SPEND_HEADER = (
     "# Eval spend\n\nOne row per live run, written by evals/routing/run.py.\n\n"
@@ -127,10 +127,10 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
 
 
 def require_frozen_commit() -> None:
-    """The test split runs once, on a clean checkout of the frozen-test tag (CLAUDE.md).
+    """The test split runs once, on a clean checkout of the frozen-test tag.
 
     SPEND.md and results/ are left out of the check: each design's run writes them, and
-    all designs run on the same frozen commit (SPEC 9.7).
+    all designs run on the same frozen commit.
     """
     changes = _git("status", "--porcelain", "--", ":/", ":(top,exclude)evals/routing/SPEND.md",
                    ":(top,exclude)evals/routing/results")

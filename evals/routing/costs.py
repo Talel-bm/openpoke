@@ -1,4 +1,4 @@
-"""Cost of each routing outcome (SPEC 5.1), set by the owner as an E&O proxy for a brokerage.
+"""Cost of each routing outcome, set by the owner as an E&O proxy for a brokerage.
 
 Pre-registered with the test split: unchanged after the `preregistered` tag.
 """

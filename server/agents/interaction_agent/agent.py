@@ -1,10 +1,16 @@
 """Interaction agent helpers for prompt construction."""
 
+from functools import lru_cache
 from html import escape
 from pathlib import Path
 from typing import Dict, List
 
+from ...config import VIEW_DESIGNS, get_settings
+from ...services.conversation import get_conversation_log
 from ...services.execution import get_agent_roster
+from ...services.execution.cards import render_card
+from ...services.execution.search import select_view
+from .routing_prompt import apply_routing_edits
 
 _prompt_path = Path(__file__).parent / "system_prompt.md"
 SYSTEM_PROMPT = _prompt_path.read_text(encoding="utf-8").strip()
@@ -12,8 +18,16 @@ SYSTEM_PROMPT = _prompt_path.read_text(encoding="utf-8").strip()
 
 # Load and return the pre-defined system prompt from markdown file
 def build_system_prompt() -> str:
-    """Return the static system prompt for the interaction agent."""
+    """Return the static system prompt for the interaction agent (upstream's in D0 and D1)."""
+    if get_settings().routing_design in VIEW_DESIGNS:
+        return _routing_system_prompt()
     return SYSTEM_PROMPT
+
+
+# Built on first use, so D0 and D1 never depend on the routing edits' anchors
+@lru_cache(maxsize=1)
+def _routing_system_prompt() -> str:
+    return apply_routing_edits(SYSTEM_PROMPT)
 
 
 # Build structured message with conversation history, active agents, and current turn
@@ -45,6 +59,15 @@ def _render_conversation_history(transcript: str) -> str:
 def _render_active_agents() -> str:
     roster = get_agent_roster()
     roster.load()
+    settings = get_settings()
+    if settings.routing_design != "D0":  # D1: every agent's card; D2: a partial view
+        records, hidden = roster.get_records(), 0
+        if settings.routing_design in VIEW_DESIGNS:
+            records, hidden = select_view(records, _view_query(), settings.hot_set_size, settings.view_k)
+        lines = [render_card(record) for record in records]
+        if hidden:
+            lines.append(f"{hidden} other agent{'s' if hidden != 1 else ''} not shown; use search_agents(query)")
+        return "\n".join(lines) or "None"
     agents = roster.get_agents()
 
     if not agents:
@@ -56,6 +79,13 @@ def _render_active_agents() -> str:
         rendered.append(f'<agent name="{name}" />')
 
     return "\n".join(rendered)
+
+
+# The D2 view's query: the latest message and the two entries before it. The runtime logs
+# the latest message before building the prompt, so these are the log's last three entries.
+def _view_query() -> str:
+    entries = list(get_conversation_log().iter_entries())
+    return "\n".join(payload for _tag, _timestamp, payload in entries[-3:])
 
 
 # Wrap the current message in appropriate XML tags based on sender type

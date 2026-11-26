@@ -167,7 +167,7 @@ class AgentRoster:
         return self._update(_apply) and bool(found)
 
     def refresh_card(self, agent_name: str) -> bool:
-        """Rebuild the agent's card fields from its log (after each run; SPEC 4.2).
+        """Rebuild the agent's card fields from its log (after each run).
 
         The log is read before the roster lock is taken, so a long log never makes
         other writers wait. Names with the same slug share the log file. If two runs
@@ -186,6 +186,13 @@ class AgentRoster:
         """Return the record whose slug matches agent_name's, if any."""
         record = _find_by_slug(self._agents, _slugify(agent_name))
         return copy.deepcopy(record) if record is not None else None
+
+    def find_agent_by_id(self, agent_id: str) -> Optional[AgentRecord]:
+        """Return the record with this id, if any."""
+        for record in self._agents:
+            if record["id"] == agent_id:
+                return copy.deepcopy(record)
+        return None
 
     def get_agents(self) -> list[str]:
         """Get list of all agent names."""

@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def _load_env_file() -> None:
@@ -30,6 +30,11 @@ _load_env_file()
 
 DEFAULT_APP_NAME = "OpenPoke Server"
 DEFAULT_APP_VERSION = "0.3.0"
+
+# Routing designs for the interaction agent. D0 is upstream behaviour.
+ROUTING_DESIGNS = ("D0", "D1", "D2")
+# Designs with a partial agent view, search_agents and create_agent (no silent creation).
+VIEW_DESIGNS = ("D2",)
 
 
 def _env_int(name: str, fallback: int) -> int:
@@ -74,6 +79,23 @@ class Settings(BaseModel):
     # Agent registry: the user's own email addresses and names (comma-separated),
     # never recorded as an agent's people or emails (they appear in every email search).
     user_identities_raw: str = Field(default=os.getenv("USER_IDENTITIES", ""))
+
+    # Routing design: D0 = upstream (agent names only), D1 = every agent's card,
+    # D2 = cards of the hot set and the best matches, plus search_agents and create_agent.
+    routing_design: str = Field(default=os.getenv("ROUTING_DESIGN") or "D0", validate_default=True)
+
+    @field_validator("routing_design")
+    @classmethod
+    def _check_routing_design(cls, value: str) -> str:
+        design = value.strip().upper()
+        if design not in ROUTING_DESIGNS:
+            raise ValueError(f"ROUTING_DESIGN must be one of {', '.join(ROUTING_DESIGNS)}, got {value!r}")
+        return design
+
+    # D2 view: agents always shown (most recently active), best matches added, search results.
+    hot_set_size: int = Field(default=_env_int("HOT_SET_SIZE", 3))
+    view_k: int = Field(default=_env_int("VIEW_K", 8))
+    search_limit: int = Field(default=_env_int("SEARCH_LIMIT", 10))
 
     @property
     def cors_allow_origins(self) -> List[str]:

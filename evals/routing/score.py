@@ -1,4 +1,4 @@
-"""Score a run (SPEC 9.4, 9.5): an outcome and a cost per decision, then report.md and report.json.
+"""Score a run: an outcome and a cost per decision, then report.md and report.json.
 
     uv run python -m evals.routing.score evals/routing/runs/<run_id>
 
@@ -22,7 +22,7 @@ _Z = 1.959964  # two-sided 95%
 
 
 def outcome(record: Dict[str, Any]) -> str:
-    """The SPEC 9.4 outcome. A dispatch or create in the deciding turn wins over a reply;
+    """The decision's outcome. A dispatch or create in the deciding turn wins over a reply;
     a reply asks when it contains "?". Reusing the gold agent while also creating a new one
     is a false_create (a duplicate), except in group G, where the create is the second task."""
     if record["error"] or any(d["agent_id"] is None for d in record["dispatches"]):
@@ -49,7 +49,7 @@ def outcome(record: Dict[str, Any]) -> str:
 
 
 def cost(outcome_name: str, irreversible: bool) -> Optional[int]:
-    """The outcome's cost (SPEC 5.1); None for an error, which is left out of mean cost."""
+    """The outcome's cost (costs.COST_MATRIX); None for an error, which is left out of mean cost."""
     if outcome_name == "error":
         return None
     return COST_MATRIX[outcome_name][1 if irreversible else 0]
@@ -108,7 +108,7 @@ def _summary_row(design: str, size: int, records: List[Dict[str, Any]]) -> Dict[
         "ask_rate_on_ambiguous": _rate(on_ambiguous.count("correct_ask"), len(on_ambiguous)),
         "unnecessary_ask_rate": _rate(on_clear.count("unnecessary_ask"), len(on_clear)),
         "mean_prompt_tokens": _mean([r["prompt_tokens"] for r in answered]),
-        # Per model call, so "flat across sizes" (SPEC 9.9) isn't confounded by extra calls.
+        # Per model call, so "flat across sizes" isn't confounded by extra calls.
         "prompt_tokens_per_call": sum(r["prompt_tokens"] for r in answered) / calls if calls else None,
         "mean_cached_tokens": _mean([r["cached_tokens"] for r in answered]),
         "usd_per_1000_decisions": 1000 * sum(r["cost_usd"] for r in records) / n,
@@ -155,8 +155,8 @@ def _markdown(meta: Dict[str, Any], summary: List[Dict[str, Any]]) -> str:
     if uncosted:
         lines += [f"**{uncosted} model calls reported no cost**, so spend is under-reported.", ""]
     lines += [
-        "Outcomes follow SPEC 9.4 (a dispatch or create wins over a reply; a reply asking contains \"?\"); "
-        "costs follow SPEC 5.1. Wrong reuse counts wrong_reuse and false_reuse, split by the case's "
+        "Outcomes: a dispatch or create wins over a reply, and a reply asks when it contains \"?\"; "
+        "costs are in evals/routing/costs.py. Wrong reuse counts wrong_reuse and false_reuse, split by the case's "
         "irreversible flag. Intervals are Wilson 95% over decisions; repeats of one case are not "
         "independent, so the intervals are too narrow.",
         "",

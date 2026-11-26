@@ -1,4 +1,4 @@
-"""Eval harness: run one case through the real interaction agent and record its decision (SPEC 9.5).
+"""Eval harness: run one case through the real interaction agent and record its decision.
 
 Imports `server`, so the entry point (run.py) sets OPENPOKE_DATA_DIR and
 USER_IDENTITIES first. Nothing in server/ is changed: the runtime's two hooks

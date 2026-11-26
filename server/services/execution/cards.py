@@ -1,6 +1,6 @@
 """Deterministic agent cards: what the interaction agent is shown about each agent.
 
-Built from the agent's log and registry record only, with no LLM call (SPEC 4.2),
+Built from the agent's log and registry record only, with no LLM call,
 so the same history always gives the same card.
 """
 
@@ -112,7 +112,7 @@ def merge_unique(existing: List[str], new: Iterable[str], identities: Iterable[s
 
 
 def render_card(record: Dict[str, Any]) -> str:
-    """One <agent> line: summary, people, emails and open items (SPEC 4.2)."""
+    """One <agent> line: summary, people, emails and open items."""
     segments = [record["summary"].rstrip(" .") or "No requests yet"]
     if record["people"]:
         segments.append("People: " + ", ".join(record["people"]))

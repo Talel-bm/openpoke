@@ -1,4 +1,4 @@
-"""Tests for deterministic agent cards (SPEC 4.2) and their refresh/backfill."""
+"""Tests for deterministic agent cards and their refresh/backfill."""
 
 from __future__ import annotations
 

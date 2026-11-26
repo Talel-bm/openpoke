@@ -1,4 +1,4 @@
-"""Tests for the eval world builder (evals/routing/world.py, SPEC 9.2).
+"""Tests for the eval world builder (evals/routing/world.py).
 
 The world below is a small synthetic one made for these tests; it is not the
 evaluation world (evals/routing/fixtures/world.json, written by the owner).
