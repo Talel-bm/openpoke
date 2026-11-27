@@ -28,3 +28,11 @@ One row per live run, written by evals/routing/run.py.
 | 2026-11-27 | 20261127-013810-D3-dev | D3 | dev | 25 | 1 | openai/gpt-6-luna | 24 | 0.02 | 0.0056 |
 | 2026-11-27 | 20261127-014037-D3-dev | D3 | dev | 25 | 1 | anthropic/claude-haiku-5.5 | 24 | 0.02 | 0.0121 |
 | 2026-11-27 | 20261127-015437-D3-dev | D3 | dev | 25 | 1 | openai/gpt-6-luna | 24 | 0.02 | 0.0049 |
+| 2026-11-27 | 20261127-022053-D2-test | D2 | test | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 948 | 0.70 | 0.4472 |
+| 2026-11-27 | 20261127-022050-D0-test | D0 | test | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 948 | 1.31 | 1.3049 |
+| 2026-11-27 | 20261127-033546-D1-test | D1 | test | 25,100,400 | 3 | anthropic/claude-haiku-5.5 | 711 | 1.47 | 1.3952 |
+| 2026-11-27 | 20261127-033617-D3-test | D3 | test | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 948 | 0.74 | 0.4518 |
+| 2026-11-27 | 20261127-042245-D0-test | D0 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.28 | 0.0801 |
+| 2026-11-27 | 20261127-042246-D3-test | D3 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.18 | 0.0496 |
+| 2026-11-27 | 20261127-045840-D0-test | D0 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.28 | 0.0716 |
+| 2026-11-27 | 20261127-052040-D3-test | D3 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.18 | 0.0609 |

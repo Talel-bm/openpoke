@@ -1,0 +1,47 @@
+{
+  "a": {
+    "run_id": "20261127-042245-D0-test",
+    "design": "D0",
+    "model": "openai/gpt-6-luna"
+  },
+  "b": {
+    "run_id": "20261127-042246-D3-test",
+    "design": "D3",
+    "model": "openai/gpt-6-luna"
+  },
+  "world_sha256": "4312b9d424e441e70a630262fac6f8c1eb295752df16bb1ccb0a1d16053ec2b4",
+  "cases_sha256": "fb265c3f28113bc1cf6ff83705f45230f2bdb81583b9812508ed0289902747fc",
+  "resamples": 10000,
+  "seed": 0,
+  "unpaired": 0,
+  "by_size": {
+    "400": {
+      "pairs": 237,
+      "errors": 95,
+      "fixed": 36,
+      "broken": 9,
+      "mcnemar_p": 6.57466324582856e-05,
+      "mean_cost_a": 2.211267605633803,
+      "mean_cost_b": 0.8732394366197183,
+      "cost_diff": -1.3380281690140845,
+      "cost_diff_ci95": [
+        -2.112676056338028,
+        -0.6805555555555556
+      ]
+    },
+    "all": {
+      "pairs": 237,
+      "errors": 95,
+      "fixed": 36,
+      "broken": 9,
+      "mcnemar_p": 6.57466324582856e-05,
+      "mean_cost_a": 2.211267605633803,
+      "mean_cost_b": 0.8732394366197183,
+      "cost_diff": -1.3380281690140845,
+      "cost_diff_ci95": [
+        -2.112676056338028,
+        -0.6805555555555556
+      ]
+    }
+  }
+}
