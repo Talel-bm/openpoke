@@ -111,8 +111,13 @@ def resolve(message: str, last_reply: str, records: List[AgentRecord], name_thre
 
 
 def owners(candidates: List[Candidate], min_score: float, margin: float) -> List[Candidate]:
-    """The likely owner (one), several owners too close to tell apart, or none."""
+    """The likely owner (one), several owners too close to tell apart, or none.
+
+    Exact evidence outranks names: when a strong candidate has it, only those that do compete.
+    """
     strong = [c for c in candidates if c.score >= min_score]
+    if any(c.exact for c in strong):
+        strong = [c for c in strong if c.exact]
     return [c for c in strong if round(strong[0].score - c.score, 6) <= margin]
 
 

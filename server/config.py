@@ -89,8 +89,9 @@ class Settings(BaseModel):
 
     # Routing design: D0 = upstream (agent names only), D1 = every agent's card,
     # D2 = cards of the hot set and the best matches, plus search_agents and create_agent;
-    # D3 = D2 plus every agent's open items.
-    routing_design: str = Field(default=os.getenv("ROUTING_DESIGN") or "D0", validate_default=True)
+    # D3 (default) = D2 plus every agent's open items, routing hints and the dispatch gate.
+    # D2 and D3 also guard sending, deleting and replying in Gmail; ROUTING_DESIGN=D0 restores upstream.
+    routing_design: str = Field(default=os.getenv("ROUTING_DESIGN") or "D3", validate_default=True)
 
     @field_validator("routing_design")
     @classmethod

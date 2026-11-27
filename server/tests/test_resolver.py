@@ -191,6 +191,14 @@ def test_owners(scores: List[float], expected: List[str]) -> None:
     assert [c.agent_id for c in owners(candidates, 0.5, 0.15)] == expected
 
 
+def test_exact_evidence_outranks_close_names() -> None:
+    exact, other_exact = Candidate("a1", 1.0, ["email"], True), Candidate("a3", 0.9, ["draft"], True)
+    name = _c("a2", 0.9)
+    assert [c.agent_id for c in owners([exact, name], 0.5, 0.15)] == ["a1"]
+    assert [c.agent_id for c in owners([exact, name, other_exact], 0.5, 0.15)] == ["a1", "a3"]
+    assert [c.agent_id for c in owners([name, _c("a4", 0.8)], 0.5, 0.15)] == ["a2", "a4"]  # no exact: names compete
+
+
 def test_margin_boundary_is_inclusive() -> None:
     candidates = [_c("a1", 0.6), _c("a2", 0.5)]
     assert len(owners(candidates, 0.5, 0.1)) == 2

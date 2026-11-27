@@ -11,6 +11,7 @@ from typing import Iterator
 import pytest
 from filelock import FileLock, Timeout
 
+from server.config import get_settings
 from server.services.execution import log_store as log_store_module
 from server.services.execution import roster as roster_module
 from server.services.execution.log_store import ExecutionAgentLogStore
@@ -384,6 +385,7 @@ def test_send_message_to_agent_reports_slug_match_as_reused(monkeypatch: pytest.
         executed.append(agent_name)
         return SimpleNamespace(success=True)
 
+    monkeypatch.setattr(get_settings(), "routing_design", "D0")  # upstream: an unknown name creates an agent
     monkeypatch.setattr(tools._EXECUTION_BATCH_MANAGER, "execute_agent", _fake_execute)
     roster = get_agent_roster()
     roster.clear()
@@ -406,10 +408,11 @@ def test_send_message_to_agent_reports_slug_match_as_reused(monkeypatch: pytest.
         get_execution_agent_logs().clear_all()
 
 
-def test_d0_render_is_unchanged_names_only() -> None:
+def test_d0_render_is_unchanged_names_only(monkeypatch: pytest.MonkeyPatch) -> None:
     # D0 must render the v2 registry exactly as upstream rendered the v1 list.
     from server.agents.interaction_agent.agent import _render_active_agents
 
+    monkeypatch.setattr(get_settings(), "routing_design", "D0")
     roster = get_agent_roster()
     roster.clear()
     try:

@@ -13,6 +13,7 @@ from ...services.execution import get_agent_roster, get_execution_agent_logs
 from ...services.execution.cards import render_card
 from ...services.execution.search import search
 from ..execution_agent.batch_manager import ExecutionBatchManager
+from .gate import check_create, check_dispatch
 
 
 @dataclass
@@ -132,13 +133,23 @@ def send_message_to_agent(
         agent_name, is_new = record["name"], False
     else:
         # Matched by slug: names that share a slug share one log, so they are one agent.
-        is_new = roster.find_agent(agent_name) is None
+        record = roster.find_agent(agent_name)
+        is_new = record is None
         if is_new and get_settings().routing_design in VIEW_DESIGNS:  # only create_agent creates
             return _unknown_agent(f"no agent named '{agent_name}'")
         if is_new:
             roster.add_agent(agent_name)
 
+    if get_settings().routing_design == "D3":
+        refusal = check_dispatch(record["id"], roster.get_records())
+        if refusal:
+            return _refuse(refusal)
     return _dispatch(agent_name, instructions, is_new)
+
+
+def _refuse(refusal: str) -> ToolResult:
+    logger.info(f"Gate: {refusal}")
+    return ToolResult(success=False, payload={"error": refusal})
 
 
 def _unknown_agent(detail: str) -> ToolResult:
@@ -180,7 +191,7 @@ def _dispatch(agent_name: str, instructions: str, is_new: bool) -> ToolResult:
 
 
 # D2: the only way to start an agent; refuses a name an existing agent already uses
-def create_agent(name: str, instructions: str, reason: str) -> ToolResult:
+def create_agent(name: str, instructions: str, reason: str, confirmed_new: bool = False) -> ToolResult:
     """Create an execution agent and send it its first instructions."""
     if not name.strip():
         return ToolResult(success=False, payload={"error": "Missing required arguments: name"})
@@ -190,6 +201,10 @@ def create_agent(name: str, instructions: str, reason: str) -> ToolResult:
     if existing is not None:
         error = f'EXISTS: {existing["id"]} "{existing["name"]}" already uses this name; send to it with agent_id, or choose another name'
         return ToolResult(success=False, payload={"error": error})
+    if get_settings().routing_design == "D3":
+        refusal = check_create(roster.get_records(), confirmed_new is True)  # only a real boolean overrides
+        if refusal:
+            return _refuse(refusal)
     if roster.add_agent(name) is None:
         return ToolResult(success=False, payload={"error": "Failed to create agent"})
     logger.info(f"Creating agent '{name}': {reason}")
@@ -332,6 +347,21 @@ def _view_schemas() -> list:
     return schemas + copy.deepcopy(_VIEW_TOOL_SCHEMAS)
 
 
+_CONFIRMED_NEW_PROPERTY = {
+    "type": "boolean",
+    "description": "Set true only after an EXISTS result, when the request is new work; say why in reason.",
+}
+
+
+# D3: create_agent can override an EXISTS refusal
+def _d3_schemas() -> list:
+    schemas = _view_schemas()
+    for schema in schemas:
+        if schema["function"]["name"] == "create_agent":
+            schema["function"]["parameters"]["properties"]["confirmed_new"] = dict(_CONFIRMED_NEW_PROPERTY)
+    return schemas
+
+
 # Return predefined tool schemas for LLM function calling
 def get_tool_schemas():
     """Return OpenAI-compatible tool schemas (upstream's, unchanged, in D0)."""
@@ -339,7 +369,7 @@ def get_tool_schemas():
     if design == "D0":
         return TOOL_SCHEMAS
     if design in VIEW_DESIGNS:
-        return _view_schemas()
+        return _d3_schemas() if design == "D3" else _view_schemas()
     return _schemas_with_agent_id()
 
 

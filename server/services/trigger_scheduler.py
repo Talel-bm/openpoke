@@ -8,7 +8,9 @@ from typing import Optional, Set
 
 from ..agents.execution_agent.batch_manager import ExecutionBatchManager
 from ..agents.execution_agent.runtime import ExecutionResult
+from ..config import get_settings
 from ..logging_config import logger
+from .execution import get_execution_agent_logs
 from .triggers import TriggerRecord, get_trigger_service
 
 
@@ -89,6 +91,9 @@ class TriggerScheduler:
                     "scheduled_for": trigger.next_trigger,
                 },
             )
+            # D1+ show cards: log the fired trigger as a request so the card sees its work (D0 logs none)
+            if get_settings().routing_design != "D0":
+                get_execution_agent_logs().record_request(trigger.agent_name, instructions)
             execution_manager = ExecutionBatchManager()
             result = await execution_manager.execute_agent(
                 trigger.agent_name,

@@ -184,6 +184,17 @@ def test_routing_design_from_env_is_checked_at_startup(tmp_path: Path, value: st
         assert done.returncode != 0 and "ROUTING_DESIGN must be one of D0, D1, D2, D3, got 'D9'" in done.stderr
 
 
+def test_routing_design_defaults_to_d3(tmp_path: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if k != "ROUTING_DESIGN"}
+    env["OPENPOKE_DATA_DIR"] = str(tmp_path)
+    code = "from server.config import get_settings; print(get_settings().routing_design)"
+    repo_root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=repo_root, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0 and done.stdout.strip() == "D3"
+
+
 def _call(tool: str, /, **args: Any) -> tools.ToolResult:
     """A tool call through the real dispatcher, inside an event loop."""
     async def _run() -> tools.ToolResult:
@@ -317,11 +328,16 @@ def test_view_tools_do_not_exist_before_d2(monkeypatch: pytest.MonkeyPatch, exec
     assert executed == [] and _state() == before
 
 
-def test_d3_tools_are_d2_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_d3_tools_are_d2_tools_plus_confirmed_new(monkeypatch: pytest.MonkeyPatch) -> None:
     _design(monkeypatch, "D2")
     d2 = tools.get_tool_schemas()
     _design(monkeypatch, "D3")
-    assert tools.get_tool_schemas() == d2
+    d3 = tools.get_tool_schemas()
+
+    create = next(schema for schema in d3 if schema["function"]["name"] == "create_agent")["function"]["parameters"]
+    assert "confirmed_new" not in create["required"]
+    assert create["properties"].pop("confirmed_new")["type"] == "boolean"
+    assert d3 == d2  # nothing else differs, and D2's schemas weren't changed in place
 
 
 @pytest.mark.parametrize("design", ["D0", "D1", "D2", "D3"])

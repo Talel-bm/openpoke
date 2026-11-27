@@ -64,7 +64,13 @@ D3_EDITS: List[Tuple[str, str]] = [
         "- `<routing_hints>` names the agents that the request's email addresses, agent ids, open drafts or"
         " people's names point to. \"Likely owner\" means one agent matches clearly: send the work there unless"
         " the request is clearly new work. \"Several owners match\" means the evidence fits more than one agent:"
-        " ask the user which one before anything is sent.\n" + _ROUTING_SECTION_END,
+        " ask the user which one before sending the work to any agent.\n"
+        "- Some calls are stopped by the system, which says why; follow it. AMBIGUOUS: ask the user which agent"
+        " they mean, with `send_message_to_user`, before doing anything. REDIRECT: send the work to the agent it"
+        " names, or ask the user if you think it is different work. EXISTS: send the work to the agent it names,"
+        " or, only if the request is clearly new work, do what the message offers (another name, or"
+        " `confirmed_new: true`).\n"
+        + _ROUTING_SECTION_END,
     ),
 ]
 

@@ -62,6 +62,7 @@ class _ScriptedModel:
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(get_settings(), "routing_design", "D0")  # as if server had started with ROUTING_DESIGN=D0
     monkeypatch.setattr(get_settings(), "user_identities_raw", ",".join(_WORLD["user"]["identities"]))
     monkeypatch.setattr(get_settings(), "openrouter_api_key", "test-key")
     yield
