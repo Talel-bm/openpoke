@@ -38,10 +38,11 @@ _RETRY_STATUSES = (429, 500, 502, 503, 504)
 # Estimate inputs: no cache discount, and most decisions take one call. Not a bound: a
 # decision can take up to 8 calls, so run.py also stops when actual spend passes --max-cost.
 _CHARS_PER_TOKEN = 3.5
-# Dev runs measured 1.00 (D0, D1) and 1.11-1.12 (D2, with search_agents); per design so a
+# Dev runs measured 1.00 (D0, D1), 1.11-1.12 (D2, with search_agents) and 1.08-1.10 (D3); per design so a
 # design that retries more (D3's gate) can differ.
-_CALLS_PER_DECISION = {"D0": 1.2, "D1": 1.2, "D2": 1.2}
+_CALLS_PER_DECISION = {"D0": 1.2, "D1": 1.2, "D2": 1.2, "D3": 1.2}
 _OUTPUT_TOKENS = 300
+_GATE_CODES = ("AMBIGUOUS", "REDIRECT", "EXISTS")
 _NO_TOOL_CALLS = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
 
 
@@ -53,6 +54,7 @@ class EvalRuntime(InteractionAgentRuntime):
         self.model = model
         self.llm_calls: List[Dict[str, Any]] = []
         self.tool_calls: List[Dict[str, Any]] = []
+        self.transport_error = False  # the provider or network failed, after the retries
 
     async def _make_llm_call(self, system_prompt: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
         if self._decided():
@@ -68,13 +70,18 @@ class EvalRuntime(InteractionAgentRuntime):
             "tools": self.tool_schemas,
         }
         started = time.monotonic()
-        response = await post_chat_completion(payload, self.api_key)
+        try:
+            response = await post_chat_completion(payload, self.api_key)
+        except httpx.HTTPError as exc:
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            self.transport_error = isinstance(exc, httpx.TransportError) or status in _RETRY_STATUSES
+            raise
         self.llm_calls.append({"latency_s": round(time.monotonic() - started, 3), "usage": response.get("usage") or {}})
         return response
 
     def _execute_tool(self, tool_call: Any) -> Any:
         result = super()._execute_tool(tool_call)
-        # A refused call keeps its payload (later, the D3 gate's AMBIGUOUS / REDIRECT / EXISTS text).
+        # A refused call keeps its payload (the D3 gate's AMBIGUOUS / REDIRECT / EXISTS text).
         self.tool_calls.append({
             "turn": len(self.llm_calls), "name": tool_call.name, "arguments": tool_call.arguments,
             "success": result.success, "result": result.payload,
@@ -82,7 +89,7 @@ class EvalRuntime(InteractionAgentRuntime):
         return result
 
     def _decided(self) -> bool:
-        """Whether the last turn decided. A failed call (bad arguments, UNKNOWN_AGENT, later a
+        """Whether the last turn decided. A failed call (bad arguments, UNKNOWN_AGENT, a D3
         gate refusal) leaves the agent free to try again."""
         turn = [c for c in self.tool_calls if c["turn"] == len(self.llm_calls)]
         if any(c["name"] == "search_agents" for c in turn):
@@ -118,7 +125,9 @@ def run_case(world: World, case: Case, size: int, model: str) -> Dict[str, Any]:
         "dispatches": _dispatches(runtime.tool_calls),
         "reply": result.response,  # what the user sees: the last send_message_to_user, or the final text
         "tool_calls": runtime.tool_calls,
+        "gate": _gate_results(runtime.tool_calls),
         "error": result.error,
+        "transport_error": runtime.transport_error,
         "llm_calls": len(runtime.llm_calls),
         "prompt_tokens": sum(u.get("prompt_tokens") or 0 for u in usage),
         "cached_tokens": sum((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0 for u in usage),
@@ -179,6 +188,20 @@ def _dispatches(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "created": call["result"]["new_agent_created"],
             })
     return dispatches
+
+
+def _gate_results(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """The D3 gate's refusals in order, and a create_agent that overrode an EXISTS with confirmed_new."""
+    results: List[Dict[str, str]] = []
+    for call in tool_calls:
+        error = str((call["result"] or {}).get("error", "")) if not call["success"] else ""
+        code = error.split(":", 1)[0]
+        if code in _GATE_CODES and "already uses this name" not in error:  # D2's name clash isn't the gate
+            results.append({"tool": call["name"], "code": code})
+        elif call["success"] and call["name"] == "create_agent" and call["arguments"].get("confirmed_new") is True:
+            if any(r["code"] == "EXISTS" for r in results):
+                results.append({"tool": call["name"], "code": "OVERRIDE"})
+    return results
 
 
 @contextmanager

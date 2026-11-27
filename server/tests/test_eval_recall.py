@@ -1,4 +1,4 @@
-"""Tests for the offline recall of D2's view and search (evals/routing/recall.py)."""
+"""Tests for the offline recall of D2's view and search and D3's hints (evals/routing/recall.py)."""
 
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ def _small_view(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(settings, "hot_set_size", 1)
     monkeypatch.setattr(settings, "view_k", 1)
     monkeypatch.setattr(settings, "search_limit", 1)
+    monkeypatch.setattr(settings, "route_min_score", 0.5)
+    monkeypatch.setattr(settings, "ambiguity_margin", 0.15)
     yield
     get_agent_roster().clear()
     get_execution_agent_logs().clear_all()
@@ -48,7 +50,7 @@ def _measure(*cases: Case) -> List[Dict[str, Any]]:
 
 def test_a_match_is_in_the_view_and_the_search_results() -> None:
     (row,) = _measure(_case("c1", "Move the dentist cleaning", {"route": "a2"}))
-    assert row == {"size": 3, "case_id": "c1", "group": "A", "view": True, "search": True}
+    assert row == {"size": 3, "case_id": "c1", "group": "A", "view": True, "search": True, "hints": False}
 
 
 def test_the_hot_set_counts_for_the_view_only() -> None:
@@ -64,6 +66,13 @@ def test_an_unreachable_agent_is_a_miss() -> None:
 def test_an_ask_needs_every_named_agent() -> None:
     (row,) = _measure(_case("c1", "Move the dentist cleaning", {"ask": ["a2", "a3"]}))
     assert (row["view"], row["search"]) == (True, False)  # the view holds both; one search result can't
+
+
+def test_hints_name_exactly_the_gold_agents() -> None:
+    by_address = _case("c1", "Send it to alice@chensbistro.example", {"route": "a1"})
+    two_alices = _case("c2", "Email Alice the documents", {"ask": ["a1", "a3"]})
+    one_of_two = _case("c3", "Email Alice the documents", {"route": "a1"})
+    assert [row["hints"] for row in _measure(by_address, two_alices, one_of_two)] == [True, True, False]
 
 
 @pytest.fixture
@@ -87,7 +96,7 @@ def test_main_reports_each_check_and_skips_create_only_cases(recall_files: Path)
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     view = report["by_size"]["3"]["view"]
     assert (view["count"], view["n"], view["rate"]) == (1, 2, 0.5) and view["ci95"][0] < 0.5 < view["ci95"][1]
-    assert report["misses"]["3"] == {"view": ["c2"], "search": ["c2"]}  # c3 (create only) and t1 (test) left out
+    assert report["misses"]["3"] == {"view": ["c2"], "search": ["c2"], "hints": ["c1", "c2"]}  # c3, t1 left out
     assert sorted(report["by_group"]) == ["A", "B"]
     assert "| 3 | 2 | 1 (50%" in (out / "report.md").read_text(encoding="utf-8")
 

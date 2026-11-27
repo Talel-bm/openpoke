@@ -12,3 +12,11 @@ One row per live run, written by evals/routing/run.py.
 | 2026-11-26 | 20261126-041418-D2-dev | D2 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.26 | 0.0941 |
 | 2026-11-26 | 20261126-043954-D2-dev | D2 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.26 | 0.0994 |
 | 2026-11-26 | 20261126-050358-D2-dev | D2 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.16 | 0.1029 |
+| 2026-11-26 | 20261126-212410-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0994 |
+| 2026-11-26 | 20261126-214105-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0999 |
+| 2026-11-26 | 20261126-215810-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0995 |
+| 2026-11-26 | 20261126-221510-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0982 |
+| 2026-11-26 | 20261126-223159-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0985 |
+| 2026-11-26 | 20261126-224856-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.0995 |
+| 2026-11-26 | 20261126-230615-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.18 | 0.1010 |
+| 2026-11-26 | 20261126-234916-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.17 | 0.0971 |

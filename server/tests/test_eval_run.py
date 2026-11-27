@@ -216,6 +216,73 @@ def test_a_failing_model_call_is_an_error_record(monkeypatch: pytest.MonkeyPatch
     assert result["error"] == "OpenRouter is down" and result["dispatches"] == [] and result["llm_calls"] == 0
 
 
+# --- D3: gate results and transport errors -----------------------------------
+
+
+@pytest.fixture
+def d3(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in (("routing_design", "D3"), ("route_min_score", 0.5), ("ambiguity_margin", 0.15)):
+        monkeypatch.setattr(get_settings(), name, value)
+
+
+def test_an_ambiguous_refusal_is_recorded_and_the_agent_asks(monkeypatch: pytest.MonkeyPatch, d3: None) -> None:
+    model = _ScriptedModel(  # a1 Alice Chen and a3 Alice Moreau both match "Alice"
+        _tool_turn(("send_message_to_agent", {"agent_id": "a1", "instructions": "Email Alice the documents"})),
+        _tool_turn(("send_message_to_user", {"message": "Which Alice do you mean?"})),
+    )
+    result = _run(monkeypatch, model, _case("Email Alice the documents", gold={"ask": ["a1", "a3"]}))
+
+    assert result["gate"] == [{"tool": "send_message_to_agent", "code": "AMBIGUOUS"}]
+    assert result["llm_calls"] == 2 and result["dispatches"] == [] and result["reply"] == "Which Alice do you mean?"
+
+
+def test_an_exists_refusal_and_its_override_are_recorded(monkeypatch: pytest.MonkeyPatch, d3: None) -> None:
+    create = {"name": "Quote follow-up", "instructions": "Follow up", "reason": "new"}
+    model = _ScriptedModel(
+        _tool_turn(("create_agent", create)),
+        _tool_turn(("create_agent", {**create, "confirmed_new": True})),
+    )
+    result = _run(monkeypatch, model, _case("Follow up with alice@chensbistro.example on the quote"))
+
+    assert result["gate"] == [{"tool": "create_agent", "code": "EXISTS"}, {"tool": "create_agent", "code": "OVERRIDE"}]
+    assert result["dispatches"] == [{"agent_id": "a4", "created": True}]
+
+
+def test_confirmed_new_without_an_exists_refusal_is_no_override(monkeypatch: pytest.MonkeyPatch, d3: None) -> None:
+    create = {"name": "Gym membership", "instructions": "Cancel", "reason": "new", "confirmed_new": True}
+    result = _run(monkeypatch, _ScriptedModel(_tool_turn(("create_agent", create))), _case("Cancel my gym membership"))
+    assert result["gate"] == [] and result["dispatches"] == [{"agent_id": "a4", "created": True}]
+
+
+def test_a_name_clash_is_not_a_gate_result(monkeypatch: pytest.MonkeyPatch, d3: None) -> None:
+    model = _ScriptedModel(
+        _tool_turn(("create_agent", {"name": "Dentist appointment", "instructions": "Move it", "reason": "new"})),
+        _tool_turn(("send_message_to_agent", {"agent_id": "a2", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+    assert result["tool_calls"][0]["result"]["error"].startswith("EXISTS: a2")
+    assert result["gate"] == [] and result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def _status_error(status: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://openrouter.test")
+    return httpx.HTTPStatusError(str(status), request=request, response=httpx.Response(status, request=request))
+
+
+@pytest.mark.parametrize("error, transport", [
+    (httpx.ConnectError("down"), True), (_status_error(503), True), (_status_error(429), True),
+    (_status_error(401), False), (RuntimeError("bad payload"), False),
+])
+def test_transport_errors_are_flagged(monkeypatch: pytest.MonkeyPatch, error: Exception, transport: bool) -> None:
+    result = _run(monkeypatch, _ScriptedModel(error), _case())
+    assert result["error"] and result["transport_error"] is transport
+
+
+def test_a_successful_decision_is_not_a_transport_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = _run(monkeypatch, _ScriptedModel(_text_turn("Done.")), _case())
+    assert result["transport_error"] is False and result["gate"] == []
+
+
 # --- post_chat_completion ----------------------------------------------------
 
 
@@ -258,7 +325,7 @@ def test_post_gives_up_on_client_errors_and_after_the_last_retry(monkeypatch: py
 # --- estimate and prices -----------------------------------------------------
 
 
-@pytest.mark.parametrize("design, calls", [("D0", 1.2), ("D1", 1.2), ("D2", 1.2)])
+@pytest.mark.parametrize("design, calls", [("D0", 1.2), ("D1", 1.2), ("D2", 1.2), ("D3", 1.2)])
 def test_estimate_grows_with_the_roster_and_follows_the_formula(monkeypatch: pytest.MonkeyPatch, design: str, calls: float) -> None:
     monkeypatch.setattr(get_settings(), "routing_design", design)
     cases = [_case(), _case(id="c2", message="Send it")]
@@ -406,6 +473,28 @@ def test_main_stops_when_actual_spend_passes_the_cap(monkeypatch: pytest.MonkeyP
 
     with pytest.raises(SystemExit, match="passed --max-cost"):
         run_module.main(_ARGS + ["--max-cost", "0.5"])  # the estimate is far below 0.5
+
+
+def test_main_stops_after_ten_transport_errors_in_a_row(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    down = [httpx.ConnectError("down") for _ in range(10)]
+    script = [_text_turn("Done."), *down[:5], RuntimeError("bad payload"), *down]  # the other error resets the count
+    monkeypatch.setattr(harness, "post_chat_completion", _ScriptedModel(*script))
+
+    with pytest.raises(SystemExit, match="10 transport errors in a row"):
+        run_module.main(_ARGS + ["--repeats", "5"])
+    (run_dir,) = (eval_files / "runs").iterdir()
+    meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert (meta["decisions"], meta["status"]) == (17, "aborted")
+
+
+def test_main_records_the_d3_thresholds(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:
+    monkeypatch.setattr(get_settings(), "route_min_score", 0.6)
+    monkeypatch.setattr(harness, "post_chat_completion", _ScriptedModel(*[_text_turn("Done.") for _ in range(4)]))
+    assert run_module.main(_ARGS) == 0
+    (run_dir,) = (eval_files / "runs").iterdir()
+    meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert meta["thresholds"]["route_min_score"] == 0.6 and set(meta["thresholds"]) == {
+        "route_min_score", "ambiguity_margin", "name_match_threshold"}
 
 
 def test_main_needs_an_api_key_for_a_live_run(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:

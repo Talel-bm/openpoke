@@ -28,9 +28,10 @@ WORLD_PATH = ROUTING_DIR / "fixtures" / "world.json"
 CASES_PATH = ROUTING_DIR / "cases" / "cases.jsonl"
 RUNS_DIR = ROUTING_DIR / "runs"
 SPEND_PATH = ROUTING_DIR / "SPEND.md"
-DESIGNS = ("D0", "D1", "D2")  # D3 is added with its harness support
+DESIGNS = ("D0", "D1", "D2", "D3")
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 FROZEN_TAG = "frozen-test"
+TRANSPORT_ERROR_LIMIT = 10  # in a row: the network or provider is down, not the model
 _SPEND_HEADER = (
     "# Eval spend\n\nOne row per live run, written by evals/routing/run.py.\n\n"
     "| date | run | design | split | sizes | repeats | model | decisions | estimate USD | actual USD |\n"
@@ -98,8 +99,10 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
         "git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain")),
         "world_sha256": _sha256(WORLD_PATH), "cases_sha256": _sha256(CASES_PATH), "seed": 0,
         "prices_usd_per_token": prices, "estimate_usd": round(total, 4),
+        "thresholds": {name: getattr(get_settings(), name)  # D3's hints and gate
+                       for name in ("route_min_score", "ambiguity_margin", "name_match_threshold")},
     }
-    decisions, actual = 0, 0.0
+    decisions, actual, transport_errors = 0, 0.0, 0
     try:
         with (run_dir / "decisions.jsonl").open("w", encoding="utf-8", newline="\n") as out:
             for size in args.sizes:
@@ -115,6 +118,9 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
                         print(f"{size:>5} {case.id:<8} r{repeat} {_summary(result)}  ${result['cost_usd']:.4f}")
                         if decisions == 1 and result["error"]:
                             raise SystemExit(f"First decision failed ({result['error']}); check the model and key.")
+                        transport_errors = transport_errors + 1 if result["transport_error"] else 0
+                        if transport_errors >= TRANSPORT_ERROR_LIMIT:
+                            raise SystemExit(f"Stopped: {transport_errors} transport errors in a row.")
                         if actual > args.max_cost:
                             raise SystemExit(f"Stopped: spend ${actual:.2f} passed --max-cost ${args.max_cost:.2f}.")
         meta["status"] = "complete"

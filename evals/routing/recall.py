@@ -1,11 +1,12 @@
-"""Offline recall of D2's agent view and search: can the interaction agent see the gold agent?
+"""Offline recall of D2's agent view and search, and of D3's routing hints: is the gold agent there?
 
     uv run python -m evals.routing.recall --split dev --sizes 25,100,400,1600
 
 No model calls. For each roster size and case, installs the world, logs the case
 message as the runtime would, then checks whether every gold agent is in the partial
 view the interaction agent would be shown, and in the first SEARCH_LIMIT results of
-search_agents with the case message as the query (a stand-in for the model's query).
+search_agents with the case message as the query (a stand-in for the model's query), and
+whether D3's routing hints name exactly the gold agents (thresholds from the settings).
 Cases whose gold is only a new agent have nothing to find and are skipped.
 """
 
@@ -24,7 +25,7 @@ from .cases import SPLITS, Case, load_cases
 from .score import _rate, _rate_cell, _table, _write  # shared with score.py on purpose: same rates and tables
 
 RESULTS_DIR = run.ROUTING_DIR / "results"
-CHECKS = ("view", "search")
+CHECKS = ("view", "search", "hints")
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
@@ -64,6 +65,7 @@ def measure(world: Dict[str, Any], cases: List[Case], sizes: List[int]) -> List[
     from server.config import get_settings
     from server.services.conversation import get_conversation_log
     from server.services.execution import get_agent_roster
+    from server.services.execution.resolver import latest_request, owners, resolve
     from server.services.execution.search import search, select_view
 
     from .world import install
@@ -77,11 +79,15 @@ def measure(world: Dict[str, Any], cases: List[Case], sizes: List[int]) -> List[
             records = get_agent_roster().get_records()
             shown, _hidden = select_view(records, _view_query(), settings.hot_set_size, settings.view_k)
             found = search(records, case.message, settings.search_limit)
+            message, last_reply = latest_request(get_conversation_log().iter_entries())
+            candidates = resolve(message, last_reply, records, settings.name_match_threshold)
+            hinted = owners(candidates, settings.route_min_score, settings.ambiguity_margin)
             gold = set(case.gold_agents)
             rows.append({
                 "size": size, "case_id": case.id, "group": case.group,
                 "view": gold <= {record["id"] for record in shown},
                 "search": gold <= {record["id"] for record in found},
+                "hints": gold == {candidate.agent_id for candidate in hinted},
             })
     return rows
 
@@ -95,7 +101,8 @@ def write_report(out: Path, split: str, rows: List[Dict[str, Any]]) -> None:
     groups = sorted({row["group"] for row in rows})
     summary = {
         "split": split,
-        "settings": {"hot_set_size": settings.hot_set_size, "view_k": settings.view_k, "search_limit": settings.search_limit},
+        "settings": {"hot_set_size": settings.hot_set_size, "view_k": settings.view_k, "search_limit": settings.search_limit,
+                     "route_min_score": settings.route_min_score, "ambiguity_margin": settings.ambiguity_margin},
         "world_sha256": run._sha256(run.WORLD_PATH), "cases_sha256": run._sha256(run.CASES_PATH),
         "by_size": {size: _rates([r for r in rows if r["size"] == size]) for size in sizes},
         "by_group": {group: {size: _rates([r for r in rows if r["size"] == size and r["group"] == group])
@@ -115,12 +122,14 @@ def _rates(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 def _markdown(summary: Dict[str, Any], sizes: List[int], groups: List[str]) -> str:
     s = summary["settings"]
     lines = [
-        f"# Recall of D2's agent view and search ({summary['split']} split)",
+        f"# Recall of D2's agent view and search, and D3's routing hints ({summary['split']} split)",
         "",
         f"Each column counts the cases where every gold agent is in that list: the view (HOT_SET_SIZE "
         f"{s['hot_set_size']} + VIEW_K {s['view_k']}) or the first {s['search_limit']} search results. Cases "
-        "whose gold is only a new agent are skipped. Intervals are Wilson 95%, wide at these sample sizes. "
-        "No model calls.",
+        "whose gold is only a new agent are skipped. The hints column counts the cases where D3's routing "
+        f"hints name exactly the gold agents (ROUTE_MIN_SCORE {s['route_min_score']}, AMBIGUITY_MARGIN "
+        f"{s['ambiguity_margin']}): one likely owner for a route, all of them for an ask. Intervals are Wilson "
+        "95%, wide at these sample sizes. No model calls.",
         "",
         "What this does and doesn't measure:",
         "",
@@ -136,18 +145,18 @@ def _markdown(summary: Dict[str, Any], sizes: List[int], groups: List[str]) -> s
         "",
         f"world sha256 `{summary['world_sha256']}`, cases sha256 `{summary['cases_sha256']}`",
         "",
-        *_table(["size", "cases", "in view", "in search results"],
-                [[size, summary["by_size"][size]["view"]["n"], _rate_cell(summary["by_size"][size]["view"]),
-                  _rate_cell(summary["by_size"][size]["search"])] for size in sizes]),
+        *_table(["size", "cases", "in view", "in search results", "hints exact"],
+                [[size, summary["by_size"][size]["view"]["n"],
+                  *(_rate_cell(summary["by_size"][size][check]) for check in CHECKS)] for size in sizes]),
         "",
-        "## By group (in view | in search results)",
+        "## By group (in view | in search results | hints exact)",
         "",
         *_table(["group", *map(str, sizes)],
                 [[group, *(_counts(summary["by_group"][group][size]) for size in sizes)] for group in groups]),
         "",
         "## Misses",
         "",
-        *(f"- {size} agents: view {', '.join(m['view']) or '-'}; search {', '.join(m['search']) or '-'}"
+        *(f"- {size} agents: " + "; ".join(f"{check} {', '.join(m[check]) or '-'}" for check in CHECKS)
           for size, m in summary["misses"].items()),
     ]
     return "\n".join(lines) + "\n"
