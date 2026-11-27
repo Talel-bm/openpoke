@@ -38,3 +38,8 @@ One row per live run, written by evals/routing/run.py.
 | 2026-11-27 | 20261127-052040-D3-test | D3 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.18 | 0.0609 |
 | 2026-11-27 | 20261127-163700-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.17 | 0.1017 |
 | 2026-11-27 | 20261127-165440-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.17 | 0.0998 |
+| 2026-11-27 | 20261127-174300-D0-test2 | D0 | test2 | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 960 | 1.33 | 1.3238 |
+| 2026-11-27 | 20261127-174306-D2-test2 | D2 | test2 | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 960 | 0.70 | 0.4607 |
+| 2026-11-27 | 20261127-185835-D1-test2 | D1 | test2 | 25,100,400 | 3 | anthropic/claude-haiku-5.5 | 720 | 1.49 | 1.4116 |
+| 2026-11-27 | 20261127-185934-D3-test2 | D3 | test2 | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 960 | 0.75 | 0.4535 |
+| 2026-11-27 | 20261127-210558-D3-test2 | D3 | test2 | 25,100,400,1600 | 3 | anthropic/claude-haiku-5.5 | 960 | 0.75 | 0.4524 |
