@@ -103,3 +103,51 @@ dropped after the comparison, because the agents disagreed; dropping disagreemen
 a set slightly easier than what the writer wrote. Gold labels now come from agents and the
 owner's decisions on their disagreements, not from the owner alone (CLAUDE.md). The
 debatable labels listed above that were test cases (E04, E05, D06, H03) left with the old test split.
+
+## Deciding-turn rule amended (2026-11-26 local, run ids are UTC; before `frozen-test`; owner approved)
+
+What changed: in evals/routing/harness.py, a turn whose only successful decision calls are
+send_message_to_user notes without a "?" no longer decides; the agent gets its next turn.
+A second such turn does decide (a turn that also called search_agents doesn't count), so a
+model that only sends notes ends "missed" (as before), not at the runtime's limit of 8
+calls, which would be an error and leave the decision out of mean cost. The rest of the rule is unchanged: a dispatch or create in the turn wins,
+a reply with a "?" decides as an ask, a turn that calls search_agents never decides. score.py,
+compare.py, costs.py, the cases and PREREGISTRATION.md are unchanged; this entry is the record.
+
+Why: the second-model smoke run (openai/gpt-6-luna, D3, dev, 25 agents, 1 repeat, run
+20261127-011256-D3-dev) answered every decision with a send_message_to_user turn of its own;
+20 of the 24 were status notes without a question ("I'll check Luc's latest email ..."),
+which the old rule took as the final answer: 0 correct routes, 20 missed. Upstream's
+interaction-agent prompt asks for exactly this ("Always let the user know what you're about
+to do (via send_message_to_user) before calling this tool", system_prompt.md lines 18 and
+39), so the old rule measured whether a model put the note and the dispatch in one turn,
+not where it routed. openai/gpt-6-luna-pro behaved the same (run 20261127-012049-D3-dev).
+
+What it changes for Haiku 5.5 (counted by a one-off script over the decisions.jsonl.gz files
+in results/, not committed; a decision is affected when it ended with no dispatch, on a reply
+without "?"):
+- D0, D1, D2 and the final-gate D3 dev run (792 decisions): 0, 3, 7 and 7. Reading them,
+  all are direct status answers to cases F01 and F02 ("Renewal is in motion ..."), not notes
+  before work; under the new rule they cost one more model call. Two of D2's ended on a
+  send_message_to_user call, the rest on plain text.
+- The other D3 dev runs (the threshold grid): 0 to 18 more per run (cases A02, B02, B03,
+  E01, F03; none at (0.6, 0.15) or (0.9, 0.15)). Each is one turn with a note plus a dispatch
+  that failed: refused by the D3 gate (AMBIGUOUS), except one E01 decision whose dispatch got
+  UNKNOWN_AGENT. The old rule took the note as the answer, so the model never saw the error
+  it was meant to act on (SPEC: "the IA sees the tool result in the same loop and can ask the
+  user"). The new rule gives it that turn. Against the old rule this favours the designs
+  that refuse calls: D3's gate most, and D2/D3's UNKNOWN_AGENT.
+- Threshold choice: not re-run. As a bound, scoring every gate-refused grid decision at cost
+  0 (or 1), no grid point's paired cost difference to the placeholder has an interval that
+  excludes 0 (2,000 resamples), so the pre-set rule would still keep (0.5, 0.15).
+- Checks after the change, D3, dev, 25 agents, 1 repeat: luna 15 of 24 correct routes, 0
+  missed, 2.0 calls per decision (run 20261127-015437-D3-dev; run 20261127-013810-D3-dev, 13
+  of 24, ran before the second-note cap was added, and one of its decisions went past a
+  second note); Haiku 15 of 24 correct routes, mean cost 0.25, 1.12 calls per decision (run
+  20261127-014037-D3-dev, also before the cap; none of its decisions reached a second note).
+  The two earlier Haiku D3 dev runs at the same thresholds had mean cost 0.17 and 0.18 at 25
+  agents, over 72 decisions each, so 24 decisions can't tell these apart.
+
+A known side effect: a request for an answer phrased without a "?" ("Let me know which Alice
+you mean.") now gets another turn, which can turn a "missed" (cost 3) into a guess (cost 3
+or 10) if the agent then dispatches. It applies to every design.

@@ -17,6 +17,7 @@ import pytest
 
 from evals.routing import harness
 from evals.routing import run as run_module
+from evals.routing import score
 from evals.routing.cases import Case
 from server.agents.interaction_agent import tools as ia_tools
 from server.config import get_settings
@@ -132,6 +133,76 @@ def test_a_failed_decision_call_lets_the_agent_try_again(monkeypatch: pytest.Mon
     assert result["llm_calls"] == 2
     assert [(call["turn"], call["success"]) for call in result["tool_calls"]] == [(1, False), (2, True)]
     assert result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def test_a_note_to_the_user_does_not_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The prompt says to tell the user before delegating; some models do that in a turn of its own.
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_user", {"message": "On it, moving your appointment."})),
+        _tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2 and result["dispatches"] == [{"agent_id": "a2", "created": False}]
+    assert score.outcome({**result, "gold": {"route": "a2"}}) == "correct_route"
+
+
+def test_a_note_followed_by_nothing_is_still_missed(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(("send_message_to_user", {"message": "It's at 3 pm."})), _text_turn(""))
+    result = _run(monkeypatch, model, _case())
+
+    assert result["llm_calls"] == 2 and result["dispatches"] == [] and result["reply"] == "It's at 3 pm."
+    assert score.outcome({**result, "gold": {"route": "a2"}}) == "missed"
+
+
+def test_a_note_beside_a_refused_dispatch_lets_the_agent_ask(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As after a D3 gate refusal: the old rule took the note as the answer.
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_user", {"message": "On it."}),
+                   ("send_message_to_agent", {"agent_name": "Dentist appointment"})),  # no instructions: an error
+        _tool_turn(("send_message_to_user", {"message": "Which appointment do you mean?"})),
+    )
+    result = _run(monkeypatch, model, _case())
+    assert result["llm_calls"] == 2 and result["reply"] == "Which appointment do you mean?"
+
+
+def test_a_turn_with_only_failed_calls_is_not_a_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment"})),  # no instructions: an error
+        _tool_turn(("send_message_to_user", {"message": "On it."})),
+        _tool_turn(("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+    assert result["llm_calls"] == 3 and result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def test_a_note_beside_a_search_is_not_the_first_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "routing_design", "D2")
+    model = _ScriptedModel(
+        _tool_turn(("send_message_to_user", {"message": "Checking."}), ("search_agents", {"query": "dentist"})),
+        _tool_turn(("send_message_to_user", {"message": "On it."})),
+        _tool_turn(("send_message_to_agent", {"agent_id": "a2", "instructions": "Move it"})),
+    )
+    result = _run(monkeypatch, model, _case())
+    assert result["llm_calls"] == 3 and result["dispatches"] == [{"agent_id": "a2", "created": False}]
+
+
+def test_a_second_note_decides_so_a_note_loop_is_missed_not_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(("send_message_to_user", {"message": "Checking now."})),
+                           _tool_turn(("send_message_to_user", {"message": "Still checking."})))
+    result = _run(monkeypatch, model, _case())  # fails if the model is called a third time
+
+    assert result["llm_calls"] == 2 and result["error"] is None and result["reply"] == "Still checking."
+    assert score.outcome({**result, "gold": {"route": "a2"}}) == "missed"
+
+
+def test_a_note_alongside_a_dispatch_decides_in_one_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _ScriptedModel(_tool_turn(
+        ("send_message_to_user", {"message": "On it."}),
+        ("send_message_to_agent", {"agent_name": "Dentist appointment", "instructions": "Move it"}),
+    ))
+    result = _run(monkeypatch, model, _case())
+    assert result["llm_calls"] == 1 and result["dispatches"] == [{"agent_id": "a2", "created": False}]
 
 
 def test_create_agent_decides_and_is_recorded_as_created(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -30,7 +30,8 @@ from .world import World, install
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 # A successful call to one of these is the turn's decision; the next model call is skipped.
 # Exception (D2): a turn that called search_agents (even a failed search) never decides, since the
-# agent is still looking: it may have sent one task and be looking for the owner of another.
+# agent is still looking: it may have sent one task and be looking for the owner of another. Nor
+# does a turn whose only decision calls are send_message_to_user notes without a "?" (see _decided).
 DECISION_TOOLS = ("send_message_to_agent", "create_agent", "send_message_to_user", "send_draft", "wait")
 _DISPATCH_TOOLS = ("send_message_to_agent", "create_agent")
 _RETRY_DELAYS = (2.0, 4.0, 8.0)
@@ -44,6 +45,13 @@ _CALLS_PER_DECISION = {"D0": 1.2, "D1": 1.2, "D2": 1.2, "D3": 1.2}
 _OUTPUT_TOKENS = 300
 _GATE_CODES = ("AMBIGUOUS", "REDIRECT", "EXISTS")
 _NO_TOOL_CALLS = {"choices": [{"message": {"role": "assistant", "content": ""}}]}
+
+
+def _note_turn(turn: List[Dict[str, Any]]) -> bool:
+    """Whether a turn without search_agents had only send_message_to_user notes (no "?") as decision calls."""
+    decisions = [c for c in turn if c["success"] and c["name"] in DECISION_TOOLS]
+    return bool(decisions) and not any(c["name"] == "search_agents" for c in turn) and all(
+        c["name"] == "send_message_to_user" and "?" not in str(c["arguments"].get("message") or "") for c in decisions)
 
 
 class EvalRuntime(InteractionAgentRuntime):
@@ -91,10 +99,19 @@ class EvalRuntime(InteractionAgentRuntime):
     def _decided(self) -> bool:
         """Whether the last turn decided. A failed call (bad arguments, UNKNOWN_AGENT, a D3
         gate refusal) leaves the agent free to try again."""
-        turn = [c for c in self.tool_calls if c["turn"] == len(self.llm_calls)]
+        turn = self._turn(len(self.llm_calls))
         if any(c["name"] == "search_agents" for c in turn):
             return False
+        # A note to the user without a question (the prompt says to tell the user before
+        # delegating) doesn't decide: the agent may delegate in its next turn. A second
+        # note-only turn does, so a model that only sends notes ends "missed", not at the
+        # runtime's iteration limit (an error, left out of mean cost).
+        if _note_turn(turn):
+            return any(_note_turn(self._turn(t)) for t in range(1, len(self.llm_calls)))
         return any(c["success"] and c["name"] in DECISION_TOOLS for c in turn)
+
+    def _turn(self, number: int) -> List[Dict[str, Any]]:
+        return [c for c in self.tool_calls if c["turn"] == number]
 
 
 async def post_chat_completion(payload: Dict[str, Any], api_key: str) -> Dict[str, Any]:
