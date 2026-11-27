@@ -30,7 +30,7 @@ RUNS_DIR = ROUTING_DIR / "runs"
 SPEND_PATH = ROUTING_DIR / "SPEND.md"
 DESIGNS = ("D0", "D1", "D2", "D3")
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
-FROZEN_TAG = "frozen-test"
+FROZEN_TAGS = {"test": "frozen-test", "test2": "frozen-test2"}  # each test split runs once, on its tag
 TRANSPORT_ERROR_LIMIT = 10  # in a row: the network or provider is down, not the model
 _SPEND_HEADER = (
     "# Eval spend\n\nOne row per live run, written by evals/routing/run.py.\n\n"
@@ -55,8 +55,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv)
-    if args.split == "test":
-        require_frozen_commit()
+    if args.split in FROZEN_TAGS:
+        require_frozen_commit(args.split)
     cases = [case for case in load_cases(CASES_PATH) if case.split == args.split]
     if not cases:
         raise SystemExit(f"no {args.split} cases in {CASES_PATH}")
@@ -100,7 +100,7 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
         "world_sha256": _sha256(WORLD_PATH), "cases_sha256": _sha256(CASES_PATH), "seed": 0,
         "prices_usd_per_token": prices, "estimate_usd": round(total, 4),
         "thresholds": {name: getattr(get_settings(), name)  # D3's hints and gate
-                       for name in ("route_min_score", "ambiguity_margin", "name_match_threshold")},
+                       for name in ("route_min_score", "ambiguity_margin", "name_match_threshold", "route_context_tiebreak")},
     }
     decisions, actual, transport_errors = 0, 0.0, 0
     try:
@@ -137,16 +137,17 @@ def _run(args: argparse.Namespace, cases: List[Any]) -> int:
     return 0
 
 
-def require_frozen_commit() -> None:
-    """The test split runs once, on a clean checkout of the frozen-test tag.
+def require_frozen_commit(split: str = "test") -> None:
+    """A test split runs once, on a clean checkout of its frozen tag.
 
     SPEND.md and results/ are left out of the check: each design's run writes them, and
     all designs run on the same frozen commit.
     """
     changes = _git("status", "--porcelain", "--", ":/", ":(top,exclude)evals/routing/SPEND.md",
                    ":(top,exclude)evals/routing/results")
-    if FROZEN_TAG not in _git("tag", "--points-at", "HEAD").split() or changes:
-        raise SystemExit(f"split=test runs only on a clean checkout of the '{FROZEN_TAG}' tag.")
+    tag = FROZEN_TAGS[split]
+    if tag not in _git("tag", "--points-at", "HEAD").split() or changes:
+        raise SystemExit(f"split={split} runs only on a clean checkout of the '{tag}' tag.")
 
 
 def resolve_prices(args: argparse.Namespace, fetch: Any) -> Tuple[float, float]:

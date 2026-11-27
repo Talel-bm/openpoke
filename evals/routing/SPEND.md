@@ -36,3 +36,5 @@ One row per live run, written by evals/routing/run.py.
 | 2026-11-27 | 20261127-042246-D3-test | D3 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.18 | 0.0496 |
 | 2026-11-27 | 20261127-045840-D0-test | D0 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.28 | 0.0716 |
 | 2026-11-27 | 20261127-052040-D3-test | D3 | test | 400 | 3 | openai/gpt-6-luna | 237 | 0.18 | 0.0609 |
+| 2026-11-27 | 20261127-163700-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.17 | 0.1017 |
+| 2026-11-27 | 20261127-165440-D3-dev | D3 | dev | 25,400,1600 | 3 | anthropic/claude-haiku-5.5 | 216 | 0.17 | 0.0998 |

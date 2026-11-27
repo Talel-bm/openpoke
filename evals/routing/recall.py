@@ -38,8 +38,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv)
-    if args.split == "test":
-        run.require_frozen_commit()
+    if args.split in run.FROZEN_TAGS:
+        run.require_frozen_commit(args.split)
     cases = [case for case in load_cases(run.CASES_PATH) if case.split == args.split and case.gold_agents]
     if not cases:
         raise SystemExit(f"no {args.split} cases with a gold agent in {run.CASES_PATH}")
@@ -81,7 +81,7 @@ def measure(world: Dict[str, Any], cases: List[Case], sizes: List[int]) -> List[
             found = search(records, case.message, settings.search_limit)
             message, last_reply = latest_request(get_conversation_log().iter_entries())
             candidates = resolve(message, last_reply, records, settings.name_match_threshold)
-            hinted = owners(candidates, settings.route_min_score, settings.ambiguity_margin)
+            hinted = owners(candidates, settings.route_min_score, settings.ambiguity_margin, settings.route_context_tiebreak)
             gold = set(case.gold_agents)
             rows.append({
                 "size": size, "case_id": case.id, "group": case.group,

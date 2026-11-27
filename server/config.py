@@ -111,6 +111,11 @@ class Settings(BaseModel):
     # can't be told apart. Placeholders until tuned on the dev split.
     route_min_score: float = Field(default=_env_float("ROUTE_MIN_SCORE", 0.5))
     ambiguity_margin: float = Field(default=_env_float("AMBIGUITY_MARGIN", 0.15))
+    # D3.1, added after the first test split: a tie on names goes to the one owner the request's
+    # other words (or the last reply's names) point to. "1" or "true" turns it on; off is D3 as tested.
+    route_context_tiebreak: bool = Field(
+        default=os.getenv("ROUTE_CONTEXT_TIEBREAK", "").strip().lower() in ("1", "true")
+    )
     # Similarity (difflib ratio) from which a word in a request matches a word of a person's name.
     name_match_threshold: float = Field(default=_env_float("NAME_MATCH_THRESHOLD", 0.8))
 

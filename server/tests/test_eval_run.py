@@ -450,6 +450,15 @@ def test_the_test_split_runs_only_on_a_clean_frozen_commit(monkeypatch: pytest.M
     assert ":(top,exclude)evals/routing/SPEND.md" in status_call and ":(top,exclude)evals/routing/results" in status_call
 
 
+def test_each_test_split_needs_its_own_tag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_module, "_git", lambda *args: "frozen-test" if args[0] == "tag" else "")
+    run_module.require_frozen_commit("test")
+    with pytest.raises(SystemExit, match="'frozen-test2'"):
+        run_module.require_frozen_commit("test2")  # the first set's tag doesn't open the second
+    with pytest.raises(SystemExit, match="frozen-test2"):
+        run_module.main(["--design", "D0", "--split", "test2", "--dry-run"])
+
+
 def test_importing_the_entry_point_does_not_import_server() -> None:
     code = "import sys, evals.routing.run; print('server' in sys.modules)"
     repo = Path(__file__).resolve().parents[2]
@@ -565,7 +574,7 @@ def test_main_records_the_d3_thresholds(monkeypatch: pytest.MonkeyPatch, eval_fi
     (run_dir,) = (eval_files / "runs").iterdir()
     meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert meta["thresholds"]["route_min_score"] == 0.6 and set(meta["thresholds"]) == {
-        "route_min_score", "ambiguity_margin", "name_match_threshold"}
+        "route_min_score", "ambiguity_margin", "name_match_threshold", "route_context_tiebreak"}
 
 
 def test_main_needs_an_api_key_for_a_live_run(monkeypatch: pytest.MonkeyPatch, eval_files: Path) -> None:

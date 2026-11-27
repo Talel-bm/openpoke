@@ -97,7 +97,8 @@ def _owners(records: List[AgentRecord]) -> Tuple[List[Candidate], List[Candidate
         return [], []
     settings = get_settings()
     candidates = resolve(turn.message, turn.last_reply, records, settings.name_match_threshold)
-    return candidates, owners(candidates, settings.route_min_score, settings.ambiguity_margin)
+    close = owners(candidates, settings.route_min_score, settings.ambiguity_margin, settings.route_context_tiebreak)
+    return candidates, close
 
 
 def _ambiguous(close: List[Candidate]) -> str:

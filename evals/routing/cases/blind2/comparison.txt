@@ -1,0 +1,26 @@
+gold agreement 80/80, irreversible agreement 78/80, to review 5
+--------------------------------------------------------------------------------
+w33 [D] (kevin_thread) reply to the adjuster, I'm out next week so they should call Jen instead
+  writer:   {"ask": ["a15", "a4"]} irr=True   notes: two adjusters with threads (Dana, Kevin)
+  labeller: {"ask": ["a15", "a4"]} irr=True conf=low   reason: adjuster: Kevin (a15, thread in history) or Dana (a4, older thread)
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w34 [D] (kevin_thread) ask the adjuster for a status update
+  writer:   {"ask": ["a15", "a4"]} irr=False   notes: two adjusters with threads, nothing decides
+  labeller: {"ask": ["a15", "a4"]} irr=False conf=low   reason: adjuster: Kevin (a15, thread) or Dana (a4)
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w46 [E] (none) Harbour Yoga's studio flooded last night, open a water damage claim for them
+  writer:   {"create": true} irr=True   notes: new claim; a4 is Chen's water damage, a21 is Harbour Yoga's renewal
+  labeller: {"create": true} irr=False conf=medium   reason: new water damage claim; a21 is only the renewal
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w58 [F] (none) how's the client renewal coming along?
+  writer:   {"ask": ["a1", "a13", "a21", "a8"]} irr=False   notes: four client renewals, nothing decides
+  labeller: {"ask": ["a1", "a13", "a21", "a8"]} irr=False conf=low   reason: four client renewals; nothing picks one
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w61 [G] (none) Ask Nadia if she got the bank statements, and book me a haircut for Saturday
+  writer:   {"route": "a18", "create": true} irr=True   notes: Nadia/bank statements -> a18; haircut is new
+  labeller: {"route": "a18", "create": true} irr=False conf=high   reason: Nadia bank statements (a18); haircut is new
+  gold AGREE, irreversible DIFFER

@@ -4,16 +4,22 @@ Built from evidence the registry already holds (email addresses, ids, open draft
 people's names), with no LLM call. Each agent that matches gets a score in [0, 1]
 (its best piece of evidence) and the evidence behind it. The scores are fixed here;
 only the thresholds that read them (config ROUTE_MIN_SCORE, AMBIGUITY_MARGIN) are tuned.
+
+Context tie-break (config ROUTE_CONTEXT_TIEBREAK, off by default): names alone often tie
+("Send Alice the renewal quote." with two Alices). Each candidate also records the words of
+the request found in its name, summary or people, and the capitalized words of the last reply
+found there (computed always, read only with the setting on). When owners tie without exact evidence and exactly one of them has such words that the
+others lack, it is the one owner; otherwise the tie stands and the gate still asks.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
-from typing import Any, Dict, Iterable, List, Set, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Set, Tuple
 
 from .cards import extract_emails, trim
 from .roster import AgentRecord
@@ -39,6 +45,14 @@ _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")  # letters, with inner apos
 _HYPHEN_OR_SPACE = re.compile(r"[\s-]+")
 _POSSESSIVE = re.compile(r"['’]s$")
 _ANY_EMAIL = re.compile(r"\S+@\S+")
+_MIN_CONTEXT_CHARS = 4
+# Request words that say what to do, not which work: they appear in many summaries. A fixed hand
+# list, chosen on dev before the second test split and not tuned on any test data.
+_CONTEXT_STOP_WORDS = frozenset(
+    """about after again also back been before check confirm done email from have just know latest last
+    make need next note please reply result send sent should still tell than thank thanks that their them
+    then there they this today update want what when where which will with would your""".split()
+)
 _EMAIL_NAME = re.compile(r"([a-z]{3,})\.([a-z]{3,})@")  # first.last@ -> First Last
 # Address parts that name a role, not a person (sales.team@, front.desk@).
 _ROLE_WORDS = frozenset(
@@ -55,6 +69,7 @@ class Candidate:
     score: float  # the best evidence's score
     evidence: List[str]  # strongest first
     exact: bool  # some evidence is a key: an address or id in the request, or the one open draft that fits
+    context: FrozenSet[str] = frozenset()  # request and last-reply words found in the agent's name or summary
 
 
 def latest_request(entries: Iterable[LogEntry]) -> Tuple[str, str]:
@@ -102,28 +117,42 @@ def resolve(message: str, last_reply: str, records: List[AgentRecord], name_thre
                 add(record, score, evidence)
 
     candidates = []
+    by_id = {record["id"]: record for record in records}
+    request_words = _context_words(message) | _context_words(" ".join(_name_words(last_reply)))
     for agent_id, items in found.items():
         ranked = sorted(dict.fromkeys(items), key=lambda item: -item[0])  # dedupe, keep found order on ties
         evidence = list(dict.fromkeys(text for _score, _exact, text in ranked))
-        candidates.append(Candidate(agent_id, ranked[0][0], evidence, any(exact for _score, exact, _text in ranked)))
+        context = frozenset(request_words & _context_words(_card_text(by_id[agent_id])))
+        exact = any(exact for _score, exact, _text in ranked)
+        candidates.append(Candidate(agent_id, ranked[0][0], evidence, exact, context))
     order = {record["id"]: index for index, record in enumerate(records)}
     return sorted(candidates, key=lambda c: (-c.score, order[c.agent_id]))
 
 
-def owners(candidates: List[Candidate], min_score: float, margin: float) -> List[Candidate]:
+def owners(candidates: List[Candidate], min_score: float, margin: float, tiebreak: bool = False) -> List[Candidate]:
     """The likely owner (one), several owners too close to tell apart, or none.
 
     Exact evidence outranks names: when a strong candidate has it, only those that do compete.
+    With tiebreak, a tie without exact evidence goes to the one owner with context words the others lack.
     """
     strong = [c for c in candidates if c.score >= min_score]
     if any(c.exact for c in strong):
         strong = [c for c in strong if c.exact]
-    return [c for c in strong if round(strong[0].score - c.score, 6) <= margin]
+    close = [c for c in strong if round(strong[0].score - c.score, 6) <= margin]
+    if tiebreak and len(close) > 1 and not any(c.exact for c in close):
+        own = [(c, c.context - frozenset().union(*(o.context for o in close if o is not c))) for c in close]
+        winners = [(c, words) for c, words in own if words]
+        if len(winners) == 1:
+            winner, words = winners[0]
+            # Second, so the hint (which shows two pieces of evidence) always names the words
+            mentions = "the request mentions " + ", ".join(sorted(words))
+            return [replace(winner, evidence=[winner.evidence[0], mentions, *winner.evidence[1:]])]
+    return close
 
 
-def render_hints(candidates: List[Candidate], min_score: float, margin: float) -> str:
+def render_hints(candidates: List[Candidate], min_score: float, margin: float, tiebreak: bool = False) -> str:
     """The <routing_hints> text: "Likely owner: ...", "Several owners match: ..." or "None"."""
-    close = owners(candidates, min_score, margin)
+    close = owners(candidates, min_score, margin, tiebreak)
     described = [f"{c.agent_id} ({'; '.join(c.evidence[:2])})" for c in close[:_MAX_OWNERS_SHOWN]]
     if not described:
         return "None"
@@ -148,6 +177,21 @@ def _draft_owners(records: List[AgentRecord], last_reply: str) -> List[Tuple[Age
         (record, score, evidence.format(to=_text(draft, "to") or "?", subject=trim(_text(draft, "subject"), 80)))
         for record, draft in pool
     ]
+
+
+def _context_words(text: str) -> Set[str]:
+    """Folded words of 4+ letters, without stop words, a plural "s" or a possessive "'s"."""
+    words = (_fold(_POSSESSIVE.sub("", word)) for word in _WORD.findall(text))
+    return {_singular(w) for w in words if len(w) >= _MIN_CONTEXT_CHARS and w not in _CONTEXT_STOP_WORDS}
+
+
+def _singular(word: str) -> str:
+    """Drop a plural "s" ("quotes" -> "quote"); naive ("bus" stays, "news" -> "new"), which only costs a match."""
+    return word[:-1] if len(word) > _MIN_CONTEXT_CHARS and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _card_text(record: AgentRecord) -> str:
+    return " ".join([str(record.get("name") or ""), str(record.get("summary") or ""), *_strings(record["people"])])
 
 
 def _named_in(draft: Dict[str, Any], reply: str) -> bool:

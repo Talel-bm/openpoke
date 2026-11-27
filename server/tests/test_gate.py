@@ -26,7 +26,8 @@ _WORLD_PATH = Path(__file__).resolve().parents[2] / "evals" / "routing" / "fixtu
 def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     settings = get_settings()
     for name, value in (
-        ("routing_design", "D3"), ("route_min_score", 0.5), ("ambiguity_margin", 0.15), ("name_match_threshold", 0.8)
+        ("routing_design", "D3"), ("route_min_score", 0.5), ("ambiguity_margin", 0.15), ("name_match_threshold", 0.8),
+        ("route_context_tiebreak", False),
     ):
         monkeypatch.setattr(settings, name, value)
     get_conversation_log().clear()
@@ -66,6 +67,20 @@ def test_ambiguous_on_any_request_whose_owners_tie(message: str) -> None:
         assert refusal and refusal.startswith("AMBIGUOUS: several agents match (a1: first name of Alice Chen, a2:")
     _turn("Find Alice Chen's documents.")  # a full name breaks the tie
     assert check_dispatch("a1", ALICES) is None
+
+
+def test_with_the_tiebreak_a_name_tie_the_request_settles_is_not_ambiguous() -> None:
+    chen, moreau = (dict(record) for record in ALICES)
+    chen["summary"] = "General liability renewal; renewal quote requested."
+    _turn("Send Alice the renewal quote.")
+    assert check_dispatch("a1", [chen, moreau]).startswith("AMBIGUOUS")  # off: D3 as tested
+    get_settings().route_context_tiebreak = True  # restored by the autouse fixture's monkeypatch
+    # One non-exact owner, as for any single name match: the dispatch goes through, and so would
+    # one to the other Alice or a new agent (only exact evidence redirects or says EXISTS).
+    assert check_dispatch("a1", [chen, moreau]) is None
+    assert check_dispatch("a2", [chen, moreau]) is None and check_create([chen, moreau]) is None
+    _turn("Send Alice the documents.")  # nothing settles it: still asks
+    assert check_dispatch("a1", [chen, moreau]).startswith("AMBIGUOUS")
 
 
 def test_several_exact_owners_are_several_targets_not_a_guess() -> None:

@@ -218,6 +218,43 @@ def test_render_hints() -> None:
     assert render_hints(seven, 0.5, 0.15) == expected
 
 
+# --- context tie-break (ROUTE_CONTEXT_TIEBREAK) ---------------------------------
+
+
+def _alices() -> List[dict]:
+    chen, moreau = _record("a1", ["Alice Chen"]), _record("a2", ["Alice Moreau"])
+    chen.update(name="Renewal - Alice Chen (Chen's Bistro)", summary="General liability renewal. Renewal quotes requested.")
+    moreau.update(name="Policy change - Alice Moreau (Moreau Renovations)", summary="Add the new excavator. Waiting to confirm.")
+    return [chen, moreau]
+
+
+def _owner_ids(message: str, last_reply: str = "", tiebreak: bool = True) -> List[str]:
+    return [c.agent_id for c in owners(resolve(message, last_reply, _alices(), 0.8), 0.5, 0.15, tiebreak)]
+
+
+def test_a_name_tie_goes_to_the_one_agent_the_other_words_point_to() -> None:
+    assert _owner_ids("Send Alice the renewal quote.") == ["a1"]  # "renewal", "quote(s)" only on a1
+    assert _owner_ids("Send Alice the renewal quote.", tiebreak=False) == ["a1", "a2"]  # off: D3 as tested
+    hint = render_hints(resolve("Send Alice the renewal quote.", "", _alices(), 0.8), 0.5, 0.15, True)
+    assert hint == "Likely owner: a1 (first name of Alice Chen; the request mentions quote, renewal)"
+
+
+def test_the_last_reply_names_break_a_tie() -> None:
+    reply = "Good news: the excavator is now covered on Moreau Renovations' policy."
+    assert _owner_ids("Email Alice and confirm it's done.", reply) == ["a2"]
+    assert _owner_ids("Email Alice and confirm it's done.") == ["a1", "a2"]  # "confirm" is a stop word: still a tie
+
+
+def test_a_tie_stands_when_both_or_neither_have_their_own_words() -> None:
+    assert _owner_ids("Email Alice about the renewal and the excavator.") == ["a1", "a2"]
+    assert _owner_ids("Email Alice.") == ["a1", "a2"]
+
+
+def test_exact_ties_are_never_broken_by_context() -> None:
+    a1, a2 = Candidate("a1", 1.0, ["email"], True, frozenset({"renewal"})), Candidate("a2", 1.0, ["email"], True)
+    assert [c.agent_id for c in owners([a1, a2], 0.5, 0.15, True)] == ["a1", "a2"]
+
+
 def test_latest_request_pairs_the_user_message_with_the_reply_before_it() -> None:
     entries = [
         ("user_message", "t1", "Draft the quote."),

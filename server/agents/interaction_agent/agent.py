@@ -102,7 +102,10 @@ def _render_d3_sections(message_type: str) -> List[str]:
     if message_type == "user":
         message, last_reply = latest_request(get_conversation_log().iter_entries())
         candidates = resolve(message, last_reply, records, settings.name_match_threshold)
-        hints = escape(render_hints(candidates, settings.route_min_score, settings.ambiguity_margin), quote=False)
+        hints = render_hints(
+            candidates, settings.route_min_score, settings.ambiguity_margin, settings.route_context_tiebreak
+        )
+        hints = escape(hints, quote=False)
     return [f"<open_items>\n{items}\n</open_items>", f"<routing_hints>\n{hints}\n</routing_hints>"]
 
 

@@ -151,3 +151,31 @@ without "?"):
 A known side effect: a request for an answer phrased without a "?" ("Let me know which Alice
 you mean.") now gets another turn, which can turn a "missed" (cost 3) into a guess (cost 3
 or 10) if the agent then dispatches. It applies to every design.
+
+## Second blind test split, test2 (2026-11-27, after the first test run; owner approved)
+
+The first test split ran once on `frozen-test` (commit cfd5406). After its results, D3.1 (D3
+with the resolver's context tie-break, ROUTE_CONTEXT_TIEBREAK) was built on dev. The owner
+chose to replace the first test split as the headline with a new blind one, run on every
+design: PREREGISTRATION_TEST2.md.
+
+- Writer: a fresh agent (default model) with cases/prompts/writer_test2.md. It is
+  writer.md with one change: only the histories already in world.json, so world.json and
+  its hash stay the same for both test splits. Inputs: rules.md, world.md, world.json.
+- 8 of its 80 cases (w21, w22, w23, w26, w27, w28, w71, w75) repeated an earlier case word
+  for word on the same history (1 dev, 7 first test split: "send it" style drafts and two
+  recent-history replies). Before any labelling, the writer was told which of its cases
+  repeated earlier ones and was given the repeated wordings to avoid (10 short phrases such
+  as "send it" and "yes confirm", which are earlier cases' messages). It was shown no other
+  earlier case, gold, label or result. It replaced the 8 (same key, group, history and kind
+  of gold, new wording); the replacements were checked only for repeats.
+- Labeller: a fresh Sonnet agent with cases/prompts/labeller.md on the 80 messages, shuffled
+  (seed 20261127, new keys; cases/blind2/key_map.json), without golds.
+- Gold agreement 80 of 80. Irreversible agreement 78 of 80: w46 (opening a water damage
+  claim) and w61 (asking a bookkeeper, plus booking a haircut) are irreversible for the
+  writer, reversible for the labeller. The owner kept the writer's flags, as for the first
+  split. Low-confidence agreed cases are kept (w33, w34, w58; writer doubts in
+  cases/blind2/writer_doubts.md).
+- Ids T2A01 to T2H10, split "test2", assembled by a script that appends them and leaves the
+  dev and first test lines unchanged. run.py runs test2 only on the `frozen-test2` tag.
+- The first test split's cases and results are unchanged and stay in the repository.

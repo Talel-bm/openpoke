@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 GROUPS = tuple("ABCDEFGH")
-SPLITS = ("dev", "test")
+# test2: a second blind test set, written after the first test run (cases/AMENDMENTS.md).
+SPLITS = ("dev", "test", "test2")
 # Groups whose requests are always sends (C: "yep send it"). Group D refers to a role
 # ("the adjuster"), which can be a question as well as a reply, so it may be reversible.
 IRREVERSIBLE_GROUPS = ("C",)
