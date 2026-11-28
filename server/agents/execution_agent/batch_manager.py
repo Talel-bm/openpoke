@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .runtime import ExecutionAgentRuntime, ExecutionResult
 from ...config import get_settings
 from ...logging_config import logger
 from ...services.execution import get_agent_roster
+
+# The interaction-agent turn running in this context; tasks created from a turn inherit it.
+_turn: ContextVar[Optional[object]] = ContextVar("execution_batch_turn", default=None)
+
+
+def mark_turn() -> None:
+    """Begin an interaction-agent turn: the agents it starts share one batch."""
+    _turn.set(object())
 
 
 @dataclass
@@ -33,6 +42,8 @@ class _BatchState:
     created_at: datetime = field(default_factory=datetime.now)
     pending: int = 0
     results: List[ExecutionResult] = field(default_factory=list)
+    flushed: bool = False  # past the soft deadline: each result goes back as it finishes
+    timer: Optional["asyncio.Task[None]"] = None
 
 
 class ExecutionBatchManager:
@@ -43,7 +54,8 @@ class ExecutionBatchManager:
         self.timeout_seconds = timeout_seconds
         self._pending: Dict[str, PendingExecution] = {}
         self._batch_lock = asyncio.Lock()
-        self._batch_state: Optional[_BatchState] = None
+        # One open batch per turn; a single key (None) when there is no soft deadline (upstream)
+        self._batches: Dict[Optional[object], _BatchState] = {}
 
     # Run execution agent with timeout handling and batch coordination for interaction agent
     async def execute_agent(
@@ -57,7 +69,7 @@ class ExecutionBatchManager:
         if not request_id:
             request_id = str(uuid.uuid4())
 
-        batch_id = await self._register_pending_execution(agent_name, instructions, request_id)
+        key, batch_id = await self._register_pending_execution(agent_name, instructions, request_id)
 
         try:
             logger.info(f"[{agent_name}] Execution started")
@@ -95,7 +107,7 @@ class ExecutionBatchManager:
         if archived:
             logger.info(f"Archived {len(archived)} inactive agents: {', '.join(archived)}")
 
-        await self._complete_execution(batch_id, result, agent_name)
+        await self._complete_execution(key, batch_id, result, agent_name)
         return result
 
     # Add execution request to current batch or create new batch if none exists
@@ -104,17 +116,21 @@ class ExecutionBatchManager:
         agent_name: str,
         instructions: str,
         request_id: str,
-    ) -> str:
-        """Attach a new execution to the active batch, opening one when required."""
+    ) -> Tuple[Optional[object], str]:
+        """Attach a new execution to its turn's batch, opening one when required."""
 
+        deadline = get_settings().batch_soft_deadline_seconds
+        key = _turn.get() if deadline > 0 else None
         async with self._batch_lock:
-            if self._batch_state is None:
-                batch_id = str(uuid.uuid4())
-                self._batch_state = _BatchState(batch_id=batch_id)
-            else:
-                batch_id = self._batch_state.batch_id
+            state = self._batches.get(key)
+            if state is None:
+                state = _BatchState(batch_id=str(uuid.uuid4()))
+                self._batches[key] = state
+                if deadline > 0:
+                    state.timer = asyncio.create_task(self._flush_after(key, state.batch_id, deadline))
+            batch_id = state.batch_id
 
-            self._batch_state.pending += 1
+            state.pending += 1
             self._pending[request_id] = PendingExecution(
                 request_id=request_id,
                 agent_name=agent_name,
@@ -122,21 +138,22 @@ class ExecutionBatchManager:
                 batch_id=batch_id,
             )
 
-            return batch_id
+            return key, batch_id
 
     # Store execution result and send combined batch to interaction agent when complete
     async def _complete_execution(
         self,
+        key: Optional[object],
         batch_id: str,
         result: ExecutionResult,
         agent_name: str,
     ) -> None:
-        """Record the execution result and dispatch when the batch drains."""
+        """Record the execution result and dispatch when the batch drains or is past its deadline."""
 
         dispatch_payload: Optional[str] = None
 
         async with self._batch_lock:
-            state = self._batch_state
+            state = self._batches.get(key)
             if state is None or state.batch_id != batch_id:
                 logger.warning(f"[{agent_name}] Dropping result for unknown batch")
                 return
@@ -148,10 +165,35 @@ class ExecutionBatchManager:
                 dispatch_payload = self._format_batch_payload(state.results)
                 agent_names = [entry.agent_name for entry in state.results]
                 logger.info(f"Execution batch completed: {', '.join(agent_names)}")
-                self._batch_state = None
+                del self._batches[key]
+                if state.timer:
+                    state.timer.cancel()
+            elif state.flushed:
+                dispatch_payload = self._format_batch_payload(state.results)
+                state.results = []
+                logger.info(f"Late execution result: {agent_name}; {state.pending} still running")
 
         if dispatch_payload:
             await self._dispatch_to_interaction_agent(dispatch_payload)
+
+    # At the soft deadline, send the results so far and let the rest go back as they finish
+    async def _flush_after(self, key: Optional[object], batch_id: str, delay: float) -> None:
+        """Dispatch a batch's finished results once it has been open for `delay` seconds."""
+
+        await asyncio.sleep(delay)
+        async with self._batch_lock:
+            state = self._batches.get(key)
+            if state is None or state.batch_id != batch_id:
+                return
+            state.flushed = True
+            if not state.results:
+                return
+            dispatch_payload = self._format_batch_payload(state.results)
+            agent_names = [entry.agent_name for entry in state.results]
+            state.results = []
+            logger.info(f"Execution batch soft deadline: {', '.join(agent_names)}; {state.pending} still running")
+
+        await self._dispatch_to_interaction_agent(dispatch_payload)
 
     # Return list of currently pending execution requests for monitoring purposes
     def get_pending_executions(self) -> List[Dict[str, str]]:
@@ -174,7 +216,10 @@ class ExecutionBatchManager:
 
         self._pending.clear()
         async with self._batch_lock:
-            self._batch_state = None
+            for state in self._batches.values():
+                if state.timer:
+                    state.timer.cancel()
+            self._batches.clear()
 
     # Format multiple execution results into single message for interaction agent
     def _format_batch_payload(self, results: List[ExecutionResult]) -> str:

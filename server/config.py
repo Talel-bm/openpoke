@@ -127,6 +127,10 @@ class Settings(BaseModel):
     # hidden from the D2/D3 view (D0 and D1 still list them), still found by search and by their
     # keys. 0 never archives (upstream).
     archive_after_days: int = Field(default=_env_int("ARCHIVE_AFTER_DAYS", 30))
+    # Results of the agents one interaction-agent turn started go back together if they finish
+    # within this many seconds; later ones go back one by one as they finish. 0 keeps one global
+    # batch that waits for every agent (upstream).
+    batch_soft_deadline_seconds: float = Field(default=_env_float("BATCH_SOFT_DEADLINE_SECONDS", 10.0))
 
     @property
     def cors_allow_origins(self) -> List[str]:
