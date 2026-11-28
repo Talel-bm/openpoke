@@ -1,5 +1,19 @@
 # Agent overload in OpenPoke: where it shows up, what this fork changes, and what it measured
 
+## TL;DR
+
+Upstream (D0) against this fork's default (D3.1), on the second test split: 80 blind-written
+cases, 3 repeats, claude-haiku-5.5.
+- Upstream sends every agent's name on every turn. At 1,600 agents that is about 35.6k prompt
+  tokens per call; this fork keeps it at about 6.9k (-81%), and $3.46 becomes $0.47 per 1,000
+  decisions.
+- Correct decisions at 1,600 agents: 61% become 88%. When several agents match, the IA asks
+  in 78% of cases instead of 32%.
+- Mean error cost per decision, pooled over sizes: 1.80 becomes 0.67 (difference -1.14, 95%
+  interval -1.68 to -0.65).
+- Still failing: irreversible reuse errors (10, all on one case), and more missed decisions
+  than upstream (section 5.2).
+
 ## Summary
 
 OpenPoke's interaction agent (IA) talks to the user and hands work to execution agents (EAs).
@@ -418,7 +432,29 @@ uv run python -m evals.routing.run --design <D0|D1|D2|D3> --split dev --sizes 25
 - `run` writes raw decisions under `evals/routing/runs/`; they are gzipped under `results/`.
   Every report regenerates from them. Each run's `report.md` records its commit.
 
-## 9. Prior work
+## 9. How I used Claude Code
+
+- Claude Code wrote most of the code, tests, eval harness and this document. I set the scope,
+  the designs, the cost matrix and the targets, and approved every plan before any code was
+  written.
+- It worked under the rules in [CLAUDE.md](../CLAUDE.md), against the plan in
+  [SPEC.md](../SPEC.md). Both are committed as they stood at the end, as working notes,
+  although CLAUDE.md says they would never be. Where the work departed from them, the change is
+  in `evals/routing/cases/AMENDMENTS.md` or this document. For example, CLAUDE.md says the
+  owner writes the cases; they came from Claude and blind agents instead. The rules: minimal diff; every behaviour change behind a setting, with upstream
+  reachable; pre-registration; each test split run once on a frozen tag; a cost estimate and
+  a spending cap on every live run.
+- The test cases come from blind writer and labeller agents that never saw the code, because
+  a case author who knows the designs can shape which cases get written and how borderline
+  ones are labelled.
+- Before every commit, two separate review agents audited the change (tests and correctness;
+  fit with the plan). Their findings were fixed and re-audited until a round came back clean.
+- One correction: Claude first wrote the test split itself. I had it replaced by the blind
+  set before any D1-D3 code existed, and a 70-case Claude-written expansion was dropped for
+  the same reason (AMENDMENTS.md, 2026-11-25). The 24 dev cases, used only for tuning, remain
+  Claude-written.
+
+## 10. Prior work
 
 - Upstream OpenPoke PR #11 ("Smart Roster") and PR #15 ("semantic shortlisting") both
   address the growing roster.
