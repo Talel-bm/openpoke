@@ -1,0 +1,42 @@
+{
+  "seed": 0,
+  "encoding": "cl100k_base",
+  "agent_history_limit": 10,
+  "rows": [
+    {
+      "requests": 10,
+      "tokens_whole_history": 4850,
+      "tokens_limited": 4850,
+      "log_bytes_full": 42485,
+      "log_bytes_upstream": 16958
+    },
+    {
+      "requests": 25,
+      "tokens_whole_history": 10941,
+      "tokens_limited": 5999,
+      "log_bytes_full": 106377,
+      "log_bytes_upstream": 42337
+    },
+    {
+      "requests": 50,
+      "tokens_whole_history": 21128,
+      "tokens_limited": 7930,
+      "log_bytes_full": 212825,
+      "log_bytes_upstream": 84594
+    },
+    {
+      "requests": 100,
+      "tokens_whole_history": 41507,
+      "tokens_limited": 11759,
+      "log_bytes_full": 425618,
+      "log_bytes_upstream": 169229
+    },
+    {
+      "requests": 200,
+      "tokens_whole_history": 82212,
+      "tokens_limited": 19388,
+      "log_bytes_full": 851161,
+      "log_bytes_upstream": 338516
+    }
+  ]
+}

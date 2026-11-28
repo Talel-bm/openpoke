@@ -275,6 +275,18 @@ def test_d2_view_shows_hot_set_and_matches_with_a_footer(monkeypatch: pytest.Mon
     assert lines[-1] == "12 other agents not shown; use search_agents(query)"
 
 
+@pytest.mark.parametrize("design", ["D2", "D3"])
+def test_view_says_when_agents_are_archived(monkeypatch: pytest.MonkeyPatch, executed: List[str], design: str) -> None:
+    """Without the footer an archived owner would just vanish, inviting a duplicate create_agent."""
+    _design(monkeypatch, design)
+    get_agent_roster().update_agent("Dentist", lambda record: record.update(status="archived"))
+
+    lines = _render_active_agents().split("\n")
+
+    assert [line.split('"')[1] for line in lines[:-1]] == ["a1"]
+    assert lines[-1] == "1 archived agent not shown; use search_agents(query, include_archived=true)"
+
+
 def test_d2_tool_schemas(monkeypatch: pytest.MonkeyPatch) -> None:
     _design(monkeypatch, "D2")
     schemas = {schema["function"]["name"]: schema["function"] for schema in tools.get_tool_schemas()}

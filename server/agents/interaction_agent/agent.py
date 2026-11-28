@@ -65,12 +65,18 @@ def _render_active_agents() -> str:
     roster.load()
     settings = get_settings()
     if settings.routing_design != "D0":  # D1: every agent's card; D2 and D3: a partial view
-        records, hidden = roster.get_records(), 0
+        records, hidden, archived = roster.get_records(), 0, 0
         if settings.routing_design in VIEW_DESIGNS:
+            archived = sum(record["status"] == "archived" for record in records)
             records, hidden = select_view(records, _view_query(), settings.hot_set_size, settings.view_k)
         lines = [render_card(record) for record in records]
         if hidden:
             lines.append(f"{hidden} other agent{'s' if hidden != 1 else ''} not shown; use search_agents(query)")
+        if archived:  # the view leaves them out and search_agents skips them by default
+            lines.append(
+                f"{archived} archived agent{'s' if archived != 1 else ''} not shown; "
+                "use search_agents(query, include_archived=true)"
+            )
         return "\n".join(lines) or "None"
     agents = roster.get_agents()
 

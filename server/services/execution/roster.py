@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -180,7 +181,43 @@ class AgentRoster:
         except Exception as exc:
             logger.warning(f"Failed to read the log for agent '{agent_name}': {exc}")
             return False
-        return self.update_agent(agent_name, lambda record: record.update(card_fields(entries, record, identities)))
+        # An agent that has just run is active again, even if it was archived.
+        return self.update_agent(
+            agent_name, lambda record: record.update(card_fields(entries, record, identities), status="active")
+        )
+
+    def archive_inactive(self, days: int) -> List[str]:
+        """Archive active agents idle for more than days that have no open drafts or reminders.
+
+        An open draft or reminder is work the user may still refer to ("send it"), so
+        its agent stays in the view. Archiving changes only the status: keys and open
+        items stay, so the resolver and the Gmail guards see the agent as before.
+        Returns the archived names; days <= 0 archives nothing. Never raises.
+        """
+        if days <= 0:
+            return []
+        try:
+            cutoff = (datetime.strptime(_now(), _TIMESTAMP_FORMAT) - timedelta(days=days)).strftime(_TIMESTAMP_FORMAT)
+        except (ValueError, OverflowError) as exc:  # e.g. ARCHIVE_AFTER_DAYS set to millions
+            logger.warning(f"Archiving skipped: {exc}")
+            return []
+        archived: List[str] = []
+
+        def _archive(on_disk: List[AgentRecord]) -> List[AgentRecord]:
+            records = []
+            for record in on_disk:
+                # Registry timestamps share one fixed format, so they compare as strings.
+                # No timestamp: activity unknown, kept.
+                idle = "" < record["last_active_at"] < cutoff
+                if record["status"] == "active" and idle and not any(record["open"].values()):
+                    record = dict(record, status="archived")
+                    archived.append(record["name"])
+                records.append(record)
+            return records if archived else on_disk  # nothing archived: no write
+
+        if not self._update(_archive):
+            return []
+        return archived
 
     def find_agent(self, agent_name: str) -> Optional[AgentRecord]:
         """Return the record whose slug matches agent_name's, if any."""

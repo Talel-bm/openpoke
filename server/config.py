@@ -120,6 +120,14 @@ class Settings(BaseModel):
     # Similarity (difflib ratio) from which a word in a request matches a word of a person's name.
     name_match_threshold: float = Field(default=_env_float("NAME_MATCH_THRESHOLD", 0.8))
 
+    # Execution agents: requests kept in full in an agent's prompt; older ones become one line
+    # each. 0 loads the whole history (upstream).
+    agent_history_limit: int = Field(default=_env_int("AGENT_HISTORY_LIMIT", 10))
+    # Agents idle this many days, with no open drafts or reminders, are archived after a run:
+    # hidden from the D2/D3 view (D0 and D1 still list them), still found by search and by their
+    # keys. 0 never archives (upstream).
+    archive_after_days: int = Field(default=_env_int("ARCHIVE_AFTER_DAYS", 30))
+
     @property
     def cors_allow_origins(self) -> List[str]:
         """Parse CORS origins from comma-separated string."""

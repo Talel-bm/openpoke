@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from .runtime import ExecutionAgentRuntime, ExecutionResult
+from ...config import get_settings
 from ...logging_config import logger
 from ...services.execution import get_agent_roster
 
@@ -90,6 +91,9 @@ class ExecutionBatchManager:
         # Off the event loop: it reads the log and may wait for the roster lock.
         if not await asyncio.to_thread(get_agent_roster().refresh_card, agent_name):
             logger.warning(f"[{agent_name}] Card not refreshed")
+        archived = await asyncio.to_thread(get_agent_roster().archive_inactive, get_settings().archive_after_days)
+        if archived:
+            logger.info(f"Archived {len(archived)} inactive agents: {', '.join(archived)}")
 
         await self._complete_execution(batch_id, result, agent_name)
         return result
