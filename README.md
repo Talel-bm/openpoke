@@ -7,6 +7,8 @@ OpenPoke is a simplified, open-source take on [Interaction Company’s](https://
 - Trigger scheduler and background watchers for reminders and "important email" alerts.
 - Next.js web UI that proxies everything through the shared `.env`, so plugging in API keys is the only setup.
 
+This fork changes how the interaction agent picks an execution agent as the roster grows, and measures the change: see [docs/agent-overload.md](docs/agent-overload.md).
+
 ## Requirements
 - Python 3.10+
 - Node.js 18+
