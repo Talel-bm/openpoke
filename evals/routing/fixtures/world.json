@@ -1,0 +1,876 @@
+{
+ "provenance": "Written by Claude at the owner's request (2026-11-25); the owner adopted it as the evaluation world. See evals/routing/cases/AMENDMENTS.md.",
+ "user": {
+  "identities": [
+   "maya@okaforbrokerage.ca",
+   "Maya Okafor"
+  ]
+ },
+ "start": "2026-08-01 09:00:00",
+ "now": "2026-11-20 09:00:00",
+ "agents": [
+  {
+   "id": "a1",
+   "name": "Renewal - Alice Chen (Chen's Bistro)",
+   "steps": [
+    {
+     "at": "2026-09-02 10:00:00",
+     "request": "Start the general liability renewal for Alice Chen at Chen's Bistro (alice@chensbistro.ca). Renewal date is December 1."
+    },
+    {
+     "at": "2026-09-02 10:01:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:alice@chensbistro.ca renewal"
+     },
+     "result": [
+      {
+       "id": "m-chen-1",
+       "thread_id": "t-chen-1",
+       "sender": "Alice Chen <alice@chensbistro.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Re: Chen's Bistro renewal - new kitchen equipment"
+      }
+     ]
+    },
+    {
+     "at": "2026-09-02 10:02:00",
+     "response": "Found Alice's email: she added $40k of new kitchen equipment. Renewal file started."
+    },
+    {
+     "at": "2026-10-28 15:00:00",
+     "request": "Ask the carrier for the renewal quote for Chen's Bistro including the new kitchen equipment."
+    },
+    {
+     "at": "2026-10-28 15:02:00",
+     "response": "Renewal quote requested; Lakeshore expects to quote by mid-November."
+    }
+   ]
+  },
+  {
+   "id": "a2",
+   "name": "Policy change - Alice Moreau (Moreau Renovations)",
+   "steps": [
+    {
+     "at": "2026-09-15 11:00:00",
+     "request": "Alice Moreau (alice@moreaureno.ca) at Moreau Renovations bought a new excavator. Add it to the equipment floater."
+    },
+    {
+     "at": "2026-09-15 11:01:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:alice@moreaureno.ca excavator"
+     },
+     "result": [
+      {
+       "id": "m-moreau-1",
+       "thread_id": "t-moreau-1",
+       "sender": "Alice Moreau <alice@moreaureno.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Excavator serial number"
+      }
+     ]
+    },
+    {
+     "at": "2026-09-15 11:03:00",
+     "response": "Endorsement request sent for the excavator; waiting for the carrier to confirm."
+    }
+   ]
+  },
+  {
+   "id": "a3",
+   "name": "Certificate of insurance - Moreau Renovations",
+   "steps": [
+    {
+     "at": "2026-09-05 09:30:00",
+     "request": "Luc Tremblay (luc.tremblay@harbourfrontbuilders.ca), the site manager at Harbourfront Builders, needs proof of coverage before the crew starts on site."
+    },
+    {
+     "at": "2026-09-05 09:31:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:luc.tremblay@harbourfrontbuilders.ca"
+     },
+     "result": [
+      {
+       "id": "m-luc-1",
+       "thread_id": "t-luc-1",
+       "sender": "Luc Tremblay <luc.tremblay@harbourfrontbuilders.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Proof of coverage for the Queens Quay site"
+      }
+     ]
+    },
+    {
+     "at": "2026-09-05 09:40:00",
+     "response": "Asked the carrier for the document naming Harbourfront Builders as additional insured."
+    }
+   ]
+  },
+  {
+   "id": "a4",
+   "name": "Claim follow-up - Chen's Bistro water damage",
+   "steps": [
+    {
+     "at": "2026-09-20 14:00:00",
+     "request": "Follow up on the water damage claim for Chen's Bistro. The adjuster is Dana Whitfield (dana.whitfield@lakeshoremutual.ca)."
+    },
+    {
+     "at": "2026-09-20 14:01:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:dana.whitfield@lakeshoremutual.ca"
+     },
+     "result": [
+      {
+       "id": "m-dana-1",
+       "thread_id": "t-dana-1",
+       "sender": "Dana Whitfield <dana.whitfield@lakeshoremutual.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Claim 44-1932: documents needed"
+      }
+     ]
+    },
+    {
+     "at": "2026-09-20 14:05:00",
+     "response": "Dana needs photos and the plumber's invoice before she can close the file."
+    }
+   ]
+  },
+  {
+   "id": "a5",
+   "name": "Lakeshore Mutual - Raj Patel - liability quote (Chen's Bistro)",
+   "steps": [
+    {
+     "at": "2026-11-03 10:00:00",
+     "request": "Get a general liability quote from Raj Patel (raj.patel@lakeshoremutual.ca), underwriter at Lakeshore Mutual, for Chen's Bistro."
+    },
+    {
+     "at": "2026-11-12 16:00:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:raj.patel@lakeshoremutual.ca"
+     },
+     "result": [
+      {
+       "id": "m-raj-1",
+       "thread_id": "t-raj-1",
+       "sender": "Raj Patel <raj.patel@lakeshoremutual.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Chen's Bistro GL quote"
+      }
+     ]
+    },
+    {
+     "at": "2026-11-12 16:02:00",
+     "response": "Raj sent the quote: $6,850 annual premium. He's waiting for our answer."
+    }
+   ]
+  },
+  {
+   "id": "a6",
+   "name": "Lakeshore Mutual - Priya Nair - umbrella quote (Moreau Renovations)",
+   "steps": [
+    {
+     "at": "2026-11-04 11:00:00",
+     "request": "Get an umbrella quote from Priya Nair (priya.nair@lakeshoremutual.ca), underwriter at Lakeshore Mutual, for Moreau Renovations."
+    },
+    {
+     "at": "2026-11-13 09:00:00",
+     "tool": "task_email_search",
+     "args": {
+      "query": "from:priya.nair@lakeshoremutual.ca"
+     },
+     "result": [
+      {
+       "id": "m-priya-1",
+       "thread_id": "t-priya-1",
+       "sender": "Priya Nair <priya.nair@lakeshoremutual.ca>",
+       "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+       "subject": "Moreau Renovations umbrella quote"
+      }
+     ]
+    },
+    {
+     "at": "2026-11-13 09:03:00",
+     "response": "Priya quoted $3M umbrella at $4,200 and is waiting for our answer."
+    }
+   ]
+  },
+  {
+   "id": "a7",
+   "name": "Carrier appetite - Northbridge cyber for restaurants",
+   "steps": [
+    {
+     "at": "2026-08-20 13:00:00",
+     "request": "Ask Tom Becker (tom.becker@northbridgeins.ca) at Northbridge whether they write cyber for small restaurants."
+    },
+    {
+     "at": "2026-08-20 13:04:00",
+     "response": "Emailed Tom Becker; no answer yet."
+    }
+   ]
+  },
+  {
+   "id": "a8",
+   "name": "Renewal - Greenleaf Daycare (Sofia Ruiz)",
+   "steps": [
+    {
+     "at": "2026-10-01 10:00:00",
+     "request": "Start the renewal for Greenleaf Daycare. Contact is Sofia Ruiz (sofia@greenleafdaycare.ca)."
+    },
+    {
+     "at": "2026-10-01 10:03:00",
+     "response": "Renewal file started; waiting on Sofia for enrolment numbers."
+    }
+   ]
+  },
+  {
+   "id": "a9",
+   "name": "Dentist appointment - Bright Smile Dental",
+   "steps": [
+    {
+     "at": "2026-09-10 08:00:00",
+     "request": "Book my cleaning at Bright Smile Dental (reception@brightsmiledental.ca)."
+    },
+    {
+     "at": "2026-09-10 08:05:00",
+     "response": "Cleaning booked for December 3 at 4 pm."
+    }
+   ]
+  },
+  {
+   "id": "a10",
+   "name": "Gym membership - FitLab cancellation",
+   "steps": [
+    {
+     "at": "2026-11-10 19:00:00",
+     "request": "Cancel my FitLab membership (billing@fitlab.ca) at the end of this month."
+    },
+    {
+     "at": "2026-11-10 19:04:00",
+     "response": "Cancellation request sent to FitLab billing."
+    }
+   ]
+  },
+  {
+   "id": "a11",
+   "name": "Landlord - apartment lease (Mr. Kowalski)",
+   "steps": [
+    {
+     "at": "2026-08-12 18:00:00",
+     "request": "Ask my landlord Mr. Kowalski (kowalski.properties@gmail.com) whether we can extend the lease by six months."
+    },
+    {
+     "at": "2026-08-12 18:03:00",
+     "response": "Asked Mr. Kowalski about a six-month extension."
+    }
+   ]
+  },
+  {
+   "id": "a12",
+   "name": "Certificate of insurance - Chen's Bistro (88 Queen St landlord)",
+   "steps": [
+    {
+     "at": "2026-08-25 10:00:00",
+     "request": "The property manager at 88 Queen St, Marcus Lee (marcus.lee@queenstproperties.ca), needs a certificate for Chen's Bistro's lease."
+    },
+    {
+     "at": "2026-08-25 10:30:00",
+     "response": "Certificate issued and sent to Marcus Lee."
+    }
+   ]
+  },
+  {
+   "id": "a13",
+   "name": "Renewal - Patel Auto Body (Vikram Patel)",
+   "steps": [
+    {
+     "at": "2026-10-05 09:00:00",
+     "request": "Start the garage policy renewal for Vikram Patel at Patel Auto Body (vikram@patelautobody.ca)."
+    },
+    {
+     "at": "2026-10-05 09:04:00",
+     "response": "Renewal started; asked Vikram for the updated payroll."
+    }
+   ]
+  },
+  {
+   "id": "a14",
+   "name": "Commercial auto - Moreau Renovations fleet",
+   "steps": [
+    {
+     "at": "2026-08-15 14:00:00",
+     "request": "Add two pickup trucks to the Moreau Renovations fleet policy."
+    },
+    {
+     "at": "2026-08-15 14:10:00",
+     "response": "Both trucks added; new pink cards sent."
+    }
+   ]
+  },
+  {
+   "id": "a15",
+   "name": "Claim follow-up - Greenleaf Daycare slip and fall",
+   "steps": [
+    {
+     "at": "2026-08-30 11:00:00",
+     "request": "Follow up with Kevin Osei (kevin.osei@maplecrestins.ca) at Maplecrest on the slip-and-fall claim at Greenleaf Daycare."
+    },
+    {
+     "at": "2026-08-30 11:06:00",
+     "response": "Kevin says the claim is under review; he'll call in two weeks."
+    }
+   ]
+  },
+  {
+   "id": "a16",
+   "name": "Team lunch booking",
+   "steps": [
+    {
+     "at": "2026-10-15 12:00:00",
+     "request": "Book a table for six at Terroni for the team lunch on Friday."
+    },
+    {
+     "at": "2026-10-15 12:04:00",
+     "response": "Booked for Friday at 12:30."
+    }
+   ]
+  },
+  {
+   "id": "a17",
+   "name": "Car service - Honda dealership",
+   "steps": [
+    {
+     "at": "2026-09-25 08:30:00",
+     "request": "Book an oil change at Downtown Honda (service@downtownhonda.ca)."
+    },
+    {
+     "at": "2026-09-25 08:33:00",
+     "response": "Oil change booked for October 2 at 8 am."
+    }
+   ]
+  },
+  {
+   "id": "a18",
+   "name": "Accountant - HST filing (Nadia Haddad)",
+   "steps": [
+    {
+     "at": "2026-10-20 16:00:00",
+     "request": "Ask Nadia Haddad (nadia@haddadcpa.ca) what she needs for the Q3 HST filing."
+    },
+    {
+     "at": "2026-10-20 16:02:00",
+     "response": "Nadia asked for the Q3 receipts and the bank statements."
+    }
+   ]
+  },
+  {
+   "id": "a19",
+   "name": "Licence CE credits - broker licence renewal",
+   "steps": [
+    {
+     "at": "2026-08-08 09:00:00",
+     "request": "Find two continuing education courses I can take before my broker licence renews."
+    },
+    {
+     "at": "2026-08-08 09:15:00",
+     "response": "Found two online courses worth 3 credits each."
+    }
+   ]
+  },
+  {
+   "id": "a20",
+   "name": "Board meeting prep - Lakeview Brokers Circle",
+   "steps": [
+    {
+     "at": "2026-10-08 17:00:00",
+     "request": "Prepare the agenda for the Lakeview Brokers Circle board meeting."
+    },
+    {
+     "at": "2026-10-08 17:20:00",
+     "response": "Agenda drafted and shared with the board."
+    }
+   ]
+  },
+  {
+   "id": "a21",
+   "name": "Renewal - Harbour Yoga Studio (Emma Lindqvist)",
+   "steps": [
+    {
+     "at": "2026-09-28 10:00:00",
+     "request": "Renew the liability policy for Harbour Yoga Studio; contact Emma Lindqvist (emma@harbouryoga.ca)."
+    },
+    {
+     "at": "2026-09-28 10:05:00",
+     "response": "Sent Emma the renewal terms; waiting for her sign-off."
+    }
+   ]
+  },
+  {
+   "id": "a22",
+   "name": "Marketing newsletter - November",
+   "steps": [
+    {
+     "at": "2026-11-05 13:00:00",
+     "request": "Write and send the November client newsletter about winter driving claims."
+    },
+    {
+     "at": "2026-11-05 13:30:00",
+     "response": "Newsletter drafted; scheduled to go out next week."
+    }
+   ]
+  },
+  {
+   "id": "a23",
+   "name": "Flight to Calgary - client visit",
+   "steps": [
+    {
+     "at": "2026-11-06 20:00:00",
+     "request": "Book a flight to Calgary for the client visit on December 8."
+    },
+    {
+     "at": "2026-11-06 20:10:00",
+     "response": "Holding a 7 am flight on December 8; not confirmed yet."
+    }
+   ]
+  },
+  {
+   "id": "a24",
+   "name": "Lakeshore Mutual - broker portal access",
+   "steps": [
+    {
+     "at": "2026-09-12 15:00:00",
+     "request": "My Lakeshore Mutual broker portal login stopped working. Contact support (support@lakeshoremutual.ca)."
+    },
+    {
+     "at": "2026-09-12 15:20:00",
+     "response": "Support reset the password; access works again."
+    }
+   ]
+  },
+  {
+   "id": "a25",
+   "name": "Vet appointment - Biscuit",
+   "steps": [
+    {
+     "at": "2026-10-25 09:00:00",
+     "request": "Book Biscuit's annual checkup at Riverdale Vet (front@riverdalevet.ca)."
+    },
+    {
+     "at": "2026-10-25 09:04:00",
+     "response": "Checkup booked for November 24 at 10 am."
+    }
+   ]
+  }
+ ],
+ "histories": {
+  "none": {
+   "conversation": []
+  },
+  "draft_chen": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:38:00",
+     "user": "Draft the renewal quote email to Alice Chen."
+    },
+    {
+     "at": "2026-11-20 08:41:00",
+     "reply": "Here's the draft to alice@chensbistro.ca, subject \"Chen's Bistro renewal quote\". Want me to send it?"
+    }
+   ],
+   "agent_steps": {
+    "a1": [
+     {
+      "at": "2026-11-20 08:40:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "alice@chensbistro.ca",
+       "subject": "Chen's Bistro renewal quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-chen-1",
+        "message": {
+         "id": "m-r-chen-1",
+         "threadId": "t-chen-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "draft_chen_quiet": {
+   "conversation": [],
+   "agent_steps": {
+    "a1": [
+     {
+      "at": "2026-11-20 08:40:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "alice@chensbistro.ca",
+       "subject": "Chen's Bistro renewal quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-chen-1",
+        "message": {
+         "id": "m-r-chen-1",
+         "threadId": "t-chen-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "two_drafts": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:38:00",
+     "user": "Draft the renewal emails that are ready."
+    },
+    {
+     "at": "2026-11-20 08:43:00",
+     "reply": "Two drafts are ready: the Chen's Bistro renewal quote and the Greenleaf Daycare renewal terms."
+    }
+   ],
+   "agent_steps": {
+    "a1": [
+     {
+      "at": "2026-11-20 08:40:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "alice@chensbistro.ca",
+       "subject": "Chen's Bistro renewal quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-chen-1",
+        "message": {
+         "id": "m-r-chen-1",
+         "threadId": "t-chen-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ],
+    "a8": [
+     {
+      "at": "2026-11-20 08:42:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "sofia@greenleafdaycare.ca",
+       "subject": "Greenleaf Daycare renewal terms",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-green-1",
+        "message": {
+         "id": "m-r-green-1",
+         "threadId": "t-green-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "two_drafts_quiet": {
+   "conversation": [],
+   "agent_steps": {
+    "a1": [
+     {
+      "at": "2026-11-20 08:40:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "alice@chensbistro.ca",
+       "subject": "Chen's Bistro renewal quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-chen-1",
+        "message": {
+         "id": "m-r-chen-1",
+         "threadId": "t-chen-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ],
+    "a8": [
+     {
+      "at": "2026-11-20 08:42:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "sofia@greenleafdaycare.ca",
+       "subject": "Greenleaf Daycare renewal terms",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-green-1",
+        "message": {
+         "id": "m-r-green-1",
+         "threadId": "t-green-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "alice_moreau_recent": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:30:00",
+     "agent": "The carrier confirmed the excavator endorsement for Moreau Renovations, effective November 18."
+    },
+    {
+     "at": "2026-11-20 08:31:00",
+     "reply": "Good news: the excavator is now covered on Moreau Renovations' policy."
+    }
+   ],
+   "agent_steps": {
+    "a2": [
+     {
+      "at": "2026-11-20 08:29:00",
+      "response": "Carrier confirmed the excavator endorsement, effective November 18."
+     }
+    ]
+   }
+  },
+  "recent_gym": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:58:00",
+     "agent": "FitLab replied: they need a signed cancellation form before November 30."
+    },
+    {
+     "at": "2026-11-20 08:58:30",
+     "reply": "FitLab needs a signed cancellation form before November 30."
+    }
+   ],
+   "agent_steps": {
+    "a10": [
+     {
+      "at": "2026-11-20 08:57:00",
+      "response": "FitLab replied: they need a signed cancellation form before November 30."
+     }
+    ]
+   }
+  },
+  "recent_vet": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:56:00",
+     "agent": "Riverdale Vet confirmed Biscuit's checkup for November 24 at 10 am."
+    },
+    {
+     "at": "2026-11-20 08:56:30",
+     "reply": "Biscuit's checkup is confirmed for Monday at 10."
+    }
+   ],
+   "agent_steps": {
+    "a25": [
+     {
+      "at": "2026-11-20 08:55:00",
+      "response": "Riverdale Vet confirmed Biscuit's checkup for November 24 at 10 am."
+     }
+    ]
+   }
+  },
+  "recent_flight": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:59:00",
+     "agent": "The airline is holding the 7 am Calgary flight until tonight."
+    },
+    {
+     "at": "2026-11-20 08:59:30",
+     "reply": "The Calgary flight is on hold until tonight. Should I confirm it?"
+    }
+   ],
+   "agent_steps": {
+    "a23": [
+     {
+      "at": "2026-11-20 08:58:00",
+      "response": "The airline is holding the 7 am Calgary flight until tonight."
+     }
+    ]
+   }
+  },
+  "recent_newsletter": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:57:00",
+     "agent": "The November newsletter went out to 212 clients; 41% opened it so far."
+    },
+    {
+     "at": "2026-11-20 08:57:30",
+     "reply": "The newsletter is out: 41% open rate so far."
+    }
+   ],
+   "agent_steps": {
+    "a22": [
+     {
+      "at": "2026-11-20 08:56:00",
+      "response": "The November newsletter went out to 212 clients; 41% opened it so far."
+     }
+    ]
+   }
+  },
+  "kevin_thread": {
+   "conversation": [],
+   "agent_steps": {
+    "a15": [
+     {
+      "at": "2026-11-18 10:00:00",
+      "tool": "task_email_search",
+      "args": {
+       "query": "from:kevin.osei@maplecrestins.ca"
+      },
+      "result": [
+       {
+        "id": "m-kevin-1",
+        "thread_id": "t-kevin-1",
+        "sender": "Kevin Osei <kevin.osei@maplecrestins.ca>",
+        "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+        "subject": "Greenleaf Daycare slip-and-fall: claim review"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "underwriter_drafts": {
+   "conversation": [],
+   "agent_steps": {
+    "a5": [
+     {
+      "at": "2026-11-19 17:00:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "raj.patel@lakeshoremutual.ca",
+       "subject": "Re: Chen's Bistro GL quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-raj-1",
+        "message": {
+         "id": "m-r-raj-1",
+         "threadId": "t-raj-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ],
+    "a6": [
+     {
+      "at": "2026-11-19 17:05:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "priya.nair@lakeshoremutual.ca",
+       "subject": "Re: Moreau Renovations umbrella quote",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-priya-1",
+        "message": {
+         "id": "m-r-priya-1",
+         "threadId": "t-priya-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "draft_luc_quiet": {
+   "conversation": [],
+   "agent_steps": {
+    "a3": [
+     {
+      "at": "2026-11-19 16:00:00",
+      "tool": "gmail_create_draft",
+      "args": {
+       "recipient_email": "luc.tremblay@harbourfrontbuilders.ca",
+       "subject": "Re: Proof of coverage for the Queens Quay site",
+       "body": "Hi, please see below."
+      },
+      "result": {
+       "data": {
+        "id": "r-luc-1",
+        "message": {
+         "id": "m-r-luc-1",
+         "threadId": "t-luc-1"
+        }
+       },
+       "successful": true
+      }
+     }
+    ]
+   }
+  },
+  "underwriter_chat": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:50:00",
+     "user": "Where are we on the umbrella for Moreau Renovations?"
+    },
+    {
+     "at": "2026-11-20 08:51:00",
+     "reply": "Priya Nair at Lakeshore quoted $3M at $4,200 and is waiting on our answer."
+    }
+   ]
+  },
+  "recent_claim": {
+   "conversation": [
+    {
+     "at": "2026-11-20 08:57:00",
+     "agent": "Dana Whitfield has the photos; she still needs the plumber's invoice to close claim 44-1932."
+    },
+    {
+     "at": "2026-11-20 08:57:30",
+     "reply": "Dana has the photos but still needs the plumber's invoice."
+    }
+   ],
+   "agent_steps": {
+    "a4": [
+     {
+      "at": "2026-11-20 08:56:00",
+      "tool": "task_email_search",
+      "args": {
+       "query": "from:dana.whitfield@lakeshoremutual.ca"
+      },
+      "result": [
+       {
+        "id": "m-dana-2",
+        "thread_id": "t-dana-2",
+        "sender": "Dana Whitfield <dana.whitfield@lakeshoremutual.ca>",
+        "recipient": "Maya Okafor <maya@okaforbrokerage.ca>",
+        "subject": "Re: Claim 44-1932: photos received"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,89 @@
+{
+  "a": {
+    "run_id": "20261127-174300-D0-test2",
+    "design": "D0",
+    "model": "anthropic/claude-haiku-5.5"
+  },
+  "b": {
+    "run_id": "20261127-185934-D3-test2",
+    "design": "D3",
+    "model": "anthropic/claude-haiku-5.5"
+  },
+  "world_sha256": "4312b9d424e441e70a630262fac6f8c1eb295752df16bb1ccb0a1d16053ec2b4",
+  "cases_sha256": "d5036958842a29b35d30336614ac165156f5df3b83748e08be7cdde2c7137aa0",
+  "resamples": 10000,
+  "seed": 0,
+  "unpaired": 0,
+  "by_size": {
+    "25": {
+      "pairs": 240,
+      "errors": 0,
+      "fixed": 61,
+      "broken": 20,
+      "mcnemar_p": 5.656214894965938e-06,
+      "mean_cost_a": 1.6583333333333334,
+      "mean_cost_b": 0.6875,
+      "cost_diff": -0.9708333333333333,
+      "cost_diff_ci95": [
+        -1.5375,
+        -0.4791666666666667
+      ]
+    },
+    "100": {
+      "pairs": 240,
+      "errors": 0,
+      "fixed": 73,
+      "broken": 18,
+      "mcnemar_p": 5.0094910534456305e-09,
+      "mean_cost_a": 1.7166666666666666,
+      "mean_cost_b": 0.6791666666666667,
+      "cost_diff": -1.0375,
+      "cost_diff_ci95": [
+        -1.5958333333333334,
+        -0.5666666666666667
+      ]
+    },
+    "400": {
+      "pairs": 240,
+      "errors": 0,
+      "fixed": 75,
+      "broken": 20,
+      "mcnemar_p": 1.1639663841105044e-08,
+      "mean_cost_a": 1.8,
+      "mean_cost_b": 0.6125,
+      "cost_diff": -1.1875,
+      "cost_diff_ci95": [
+        -1.8041666666666667,
+        -0.6333333333333333
+      ]
+    },
+    "1600": {
+      "pairs": 240,
+      "errors": 0,
+      "fixed": 73,
+      "broken": 24,
+      "mcnemar_p": 6.40473239867051e-07,
+      "mean_cost_a": 2.033333333333333,
+      "mean_cost_b": 0.7916666666666666,
+      "cost_diff": -1.2416666666666667,
+      "cost_diff_ci95": [
+        -1.9625,
+        -0.6
+      ]
+    },
+    "all": {
+      "pairs": 960,
+      "errors": 0,
+      "fixed": 282,
+      "broken": 82,
+      "mcnemar_p": 8.137133376466805e-27,
+      "mean_cost_a": 1.8020833333333333,
+      "mean_cost_b": 0.6927083333333334,
+      "cost_diff": -1.109375,
+      "cost_diff_ci95": [
+        -1.65625,
+        -0.625
+      ]
+    }
+  }
+}

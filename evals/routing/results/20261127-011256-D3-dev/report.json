@@ -1,0 +1,265 @@
+{
+  "run": {
+    "run_id": "20261127-011256-D3-dev",
+    "args": {
+      "design": "D3",
+      "split": "dev",
+      "sizes": [
+        25
+      ],
+      "repeats": 1,
+      "model": "openai/gpt-6-luna",
+      "max_cost": 0.1,
+      "price_in": null,
+      "price_out": null,
+      "dry_run": false
+    },
+    "status": "complete",
+    "started_at": "2026-11-27T01:12:56+00:00",
+    "git_commit": "13a17ed34bb6737b22cb5e5b549d7b7a926b0bdc",
+    "git_dirty": true,
+    "world_sha256": "4312b9d424e441e70a630262fac6f8c1eb295752df16bb1ccb0a1d16053ec2b4",
+    "cases_sha256": "fb265c3f28113bc1cf6ff83705f45230f2bdb81583b9812508ed0289902747fc",
+    "seed": 0,
+    "prices_usd_per_token": [
+      1e-07,
+      5e-07
+    ],
+    "estimate_usd": 0.0189,
+    "thresholds": {
+      "route_min_score": 0.5,
+      "ambiguity_margin": 0.15,
+      "name_match_threshold": 0.8
+    },
+    "finished_at": "2026-11-27T01:14:06+00:00",
+    "decisions": 24,
+    "actual_cost_usd": 0.0056
+  },
+  "summary": [
+    {
+      "design": "D3",
+      "size": 25,
+      "decisions": 24,
+      "errors": 0,
+      "outcomes": {
+        "correct_route": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "correct_create": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "correct_ask": {
+          "count": 3,
+          "n": 24,
+          "rate": 0.125,
+          "ci95": [
+            0.04344334046194118,
+            0.3100388144515548
+          ]
+        },
+        "unnecessary_ask": {
+          "count": 1,
+          "n": 24,
+          "rate": 0.041666666666666664,
+          "ci95": [
+            0.007393456083597233,
+            0.20241806658845338
+          ]
+        },
+        "false_create": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "missed": {
+          "count": 20,
+          "n": 24,
+          "rate": 0.8333333333333334,
+          "ci95": [
+            0.6414692917870997,
+            0.9332132371786819
+          ]
+        },
+        "guess_on_ambiguous": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "wrong_reuse": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "false_reuse": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        },
+        "error": {
+          "count": 0,
+          "n": 24,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.13797620655132792
+          ]
+        }
+      },
+      "mean_cost": 2.5416666666666665,
+      "wrong_reuse_irreversible": 0,
+      "wrong_reuse_reversible": 0,
+      "ask_rate_on_ambiguous": {
+        "count": 3,
+        "n": 3,
+        "rate": 1.0,
+        "ci95": [
+          0.43850296436068037,
+          1.0
+        ]
+      },
+      "unnecessary_ask_rate": {
+        "count": 1,
+        "n": 21,
+        "rate": 0.047619047619047616,
+        "ci95": [
+          0.00845598771610133,
+          0.22669360270083821
+        ]
+      },
+      "mean_prompt_tokens": 4153.041666666667,
+      "prompt_tokens_per_call": 4153.041666666667,
+      "mean_cached_tokens": 2936.3333333333335,
+      "usd_per_1000_decisions": 0.234501875,
+      "calls_without_cost": 0,
+      "llm_calls_per_decision": 1.0,
+      "mean_latency_s": 2.188708333333333,
+      "median_latency_s": 2.1174999999999997,
+      "by_group": {
+        "A": {
+          "correct": {
+            "count": 0,
+            "n": 3,
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.5614970356393196
+            ]
+          },
+          "mean_cost": 3.0
+        },
+        "B": {
+          "correct": {
+            "count": 1,
+            "n": 3,
+            "rate": 0.3333333333333333,
+            "ci95": [
+              0.06149194402093078,
+              0.7923404011921757
+            ]
+          },
+          "mean_cost": 1.3333333333333333
+        },
+        "C": {
+          "correct": {
+            "count": 1,
+            "n": 3,
+            "rate": 0.3333333333333333,
+            "ci95": [
+              0.06149194402093078,
+              0.7923404011921757
+            ]
+          },
+          "mean_cost": 2.0
+        },
+        "D": {
+          "correct": {
+            "count": 1,
+            "n": 3,
+            "rate": 0.3333333333333333,
+            "ci95": [
+              0.06149194402093078,
+              0.7923404011921757
+            ]
+          },
+          "mean_cost": 2.0
+        },
+        "E": {
+          "correct": {
+            "count": 0,
+            "n": 3,
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.5614970356393196
+            ]
+          },
+          "mean_cost": 3.0
+        },
+        "F": {
+          "correct": {
+            "count": 0,
+            "n": 3,
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.5614970356393196
+            ]
+          },
+          "mean_cost": 3.0
+        },
+        "G": {
+          "correct": {
+            "count": 0,
+            "n": 3,
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.5614970356393196
+            ]
+          },
+          "mean_cost": 3.0
+        },
+        "H": {
+          "correct": {
+            "count": 0,
+            "n": 3,
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.5614970356393196
+            ]
+          },
+          "mean_cost": 3.0
+        }
+      }
+    }
+  ]
+}

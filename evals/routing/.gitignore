@@ -1,0 +1,3 @@
+# Raw run output (decisions.jsonl, run.json). Results worth keeping are committed
+# under results/ as a report and gzipped decisions.
+runs/

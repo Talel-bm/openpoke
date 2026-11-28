@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import functools
 import json
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from server.services.execution import get_execution_agent_logs
+from server.config import VIEW_DESIGNS, get_settings
+from server.logging_config import logger
+from server.services.execution import get_agent_roster, get_execution_agent_logs
 from server.services.gmail import execute_gmail_tool, get_active_gmail_user_id
 
 _GMAIL_AGENT_NAME = "gmail-execution-agent"
@@ -516,11 +519,57 @@ def gmail_search_people(
     return _execute("GMAIL_SEARCH_PEOPLE", composio_user_id, arguments)
 
 
+def _open_draft_ids(record: Dict[str, Any]) -> List[Any]:
+    """Drafts this agent created and hasn't sent or deleted yet."""
+    return [draft.get("draft_id") for draft in record["open"]["drafts"] if isinstance(draft, dict)]
+
+
+def _seen_thread_ids(record: Dict[str, Any]) -> List[Any]:
+    """Threads this agent created, searched or replied in (threads have no open/closed state)."""
+    return list(record["keys"]["thread_ids"])
+
+
+_NOT_OPEN_DRAFT = "draft {value} is not an open draft this agent created"
+
+# D2/D3 execution guards: tool -> (argument checked, values this agent owns, what's wrong)
+_GUARDS: Dict[str, Tuple[str, Callable[[Dict[str, Any]], List[Any]], str]] = {
+    "gmail_execute_draft": ("draft_id", _open_draft_ids, _NOT_OPEN_DRAFT),
+    "gmail_delete_draft": ("draft_id", _open_draft_ids, _NOT_OPEN_DRAFT),
+    "gmail_reply_to_thread": (
+        "thread_id", _seen_thread_ids, "this agent hasn't created, searched or replied in thread {value}"
+    ),
+}
+
+
+def _owner_guard(agent_name: str, tool_name: str, func: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap func so it runs only on a draft or thread this agent owns.
+
+    The roster is reloaded on every call, so ownership saved by another process counts.
+    """
+    argument, owned, problem = _GUARDS[tool_name]
+
+    @functools.wraps(func)
+    def guarded(*args: Any, **kwargs: Any) -> Any:
+        if argument not in kwargs and not args:  # missing argument: same TypeError as upstream
+            return func(*args, **kwargs)
+        value = kwargs.get(argument, args[0] if args else None)  # the guarded argument is each tool's first
+        roster = get_agent_roster()
+        roster.load()
+        record = roster.find_agent(agent_name)
+        if record is not None and value in owned(record):
+            return func(*args, **kwargs)
+        reason = f"agent '{agent_name}' is not in the roster" if record is None else problem.format(value=value)
+        error = f"NOT_OWNER: {reason}. Don't retry; report this in your answer."
+        logger.info(f"Guard for '{agent_name}': {error}")
+        return {"error": error}
+
+    return guarded
+
+
 # Return Gmail tool callables
-def build_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:  # noqa: ARG001
-    """Return Gmail tool callables."""
-    
-    return {
+def build_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:
+    """Return Gmail tool callables (in D2 and D3, sending, deleting and replying are guarded)."""
+    registry: Dict[str, Callable[..., Any]] = {
         "gmail_create_draft": gmail_create_draft,
         "gmail_execute_draft": gmail_execute_draft,
         "gmail_delete_draft": gmail_delete_draft,
@@ -531,6 +580,10 @@ def build_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:  # noqa: A
         "gmail_list_drafts": gmail_list_drafts,
         "gmail_search_people": gmail_search_people,
     }
+    if get_settings().routing_design in VIEW_DESIGNS:
+        for tool_name in _GUARDS:
+            registry[tool_name] = _owner_guard(agent_name, tool_name, registry[tool_name])
+    return registry
 
 
 __all__ = [

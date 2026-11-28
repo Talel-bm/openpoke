@@ -1,0 +1,90 @@
+{
+  "split": "test2",
+  "model": "anthropic/claude-haiku-5.5",
+  "runs": {
+    "D0": "20261127-174300-D0-test2",
+    "D2": "20261127-174306-D2-test2",
+    "D3": "20261127-210558-D3-test2"
+  },
+  "targets": [
+    {
+      "id": "T1",
+      "rule": "D3 irreversible reuse errors = 0, every size",
+      "values": {
+        "25": 3,
+        "100": 2,
+        "400": 3,
+        "1600": 2
+      },
+      "status": "not met"
+    },
+    {
+      "id": "T2",
+      "rule": "D3 ask rate on ambiguous cases >= 80%, every size",
+      "values": {
+        "25": 0.85,
+        "100": 0.8333333333333334,
+        "400": 0.7833333333333333,
+        "1600": 0.7833333333333333
+      },
+      "status": "not met"
+    },
+    {
+      "id": "T3",
+      "rule": "D3 unnecessary-ask rate <= 5%, every size",
+      "values": {
+        "25": 0.03888888888888889,
+        "100": 0.03888888888888889,
+        "400": 0.03333333333333333,
+        "1600": 0.03333333333333333
+      },
+      "status": "met"
+    },
+    {
+      "id": "T4",
+      "rule": "D3 mean cost below D0, pooled, interval below 0",
+      "values": {
+        "cost_diff": -1.1364583333333333,
+        "cost_diff_ci95": [
+          -1.6822916666666667,
+          -0.65
+        ],
+        "pairs": 960
+      },
+      "status": "met"
+    },
+    {
+      "id": "T5",
+      "rule": "D3 mean cost below D2, pooled, interval below 0",
+      "values": {
+        "cost_diff": -0.6427083333333333,
+        "cost_diff_ci95": [
+          -1.1416666666666666,
+          -0.275
+        ],
+        "pairs": 960
+      },
+      "status": "met"
+    },
+    {
+      "id": "T6 D2",
+      "rule": "D2 prompt tokens per call within 10% from 25 to 1,600 agents",
+      "values": {
+        "25": 6594.393129770992,
+        "1600": 6382.160447761194,
+        "drift": -0.03218380794612545
+      },
+      "status": "met"
+    },
+    {
+      "id": "T6 D3",
+      "rule": "D3 prompt tokens per call within 10% from 25 to 1,600 agents",
+      "values": {
+        "25": 7072.920152091255,
+        "1600": 6862.977695167287,
+        "drift": -0.02968257132973491
+      },
+      "status": "met"
+    }
+  ]
+}

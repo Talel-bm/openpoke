@@ -1,0 +1,75 @@
+{
+  "a": {
+    "run_id": "20261127-022050-D0-test",
+    "design": "D0",
+    "model": "anthropic/claude-haiku-5.5"
+  },
+  "b": {
+    "run_id": "20261127-033546-D1-test",
+    "design": "D1",
+    "model": "anthropic/claude-haiku-5.5"
+  },
+  "world_sha256": "4312b9d424e441e70a630262fac6f8c1eb295752df16bb1ccb0a1d16053ec2b4",
+  "cases_sha256": "fb265c3f28113bc1cf6ff83705f45230f2bdb81583b9812508ed0289902747fc",
+  "resamples": 10000,
+  "seed": 0,
+  "unpaired": 237,
+  "by_size": {
+    "25": {
+      "pairs": 237,
+      "errors": 0,
+      "fixed": 43,
+      "broken": 19,
+      "mcnemar_p": 0.0031560602510210594,
+      "mean_cost_a": 1.5569620253164558,
+      "mean_cost_b": 1.2742616033755274,
+      "cost_diff": -0.28270042194092826,
+      "cost_diff_ci95": [
+        -0.9957805907172996,
+        0.29957805907172996
+      ]
+    },
+    "100": {
+      "pairs": 237,
+      "errors": 0,
+      "fixed": 39,
+      "broken": 18,
+      "mcnemar_p": 0.007508175534150202,
+      "mean_cost_a": 1.371308016877637,
+      "mean_cost_b": 1.1223628691983123,
+      "cost_diff": -0.2489451476793249,
+      "cost_diff_ci95": [
+        -0.8059071729957806,
+        0.24050632911392406
+      ]
+    },
+    "400": {
+      "pairs": 237,
+      "errors": 0,
+      "fixed": 41,
+      "broken": 24,
+      "mcnemar_p": 0.04635347433291122,
+      "mean_cost_a": 1.59915611814346,
+      "mean_cost_b": 1.3037974683544304,
+      "cost_diff": -0.29535864978902954,
+      "cost_diff_ci95": [
+        -1.0675105485232068,
+        0.3628691983122363
+      ]
+    },
+    "all": {
+      "pairs": 711,
+      "errors": 0,
+      "fixed": 123,
+      "broken": 61,
+      "mcnemar_p": 5.68501095718179e-06,
+      "mean_cost_a": 1.5091420534458508,
+      "mean_cost_b": 1.2334739803094235,
+      "cost_diff": -0.27566807313642755,
+      "cost_diff_ci95": [
+        -0.9226441631504922,
+        0.25738396624472576
+      ]
+    }
+  }
+}

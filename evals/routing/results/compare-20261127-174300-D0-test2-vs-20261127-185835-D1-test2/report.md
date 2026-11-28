@@ -1,0 +1,14 @@
+# D1 vs D0: paired comparison
+
+A = D0 (run 20261127-174300-D0-test2, anthropic/claude-haiku-5.5); B = D1 (run 20261127-185835-D1-test2, anthropic/claude-haiku-5.5).
+
+Decisions pair on (case, size, repeat). Fixed: A wrong, B correct; broken: the reverse. McNemar p is the exact two-sided test on fixed vs broken; it treats every pair as independent, but one case's repeats and sizes are not, so p is too small (most of all in the "all" row). Judge differences by the cost interval. Cost difference is B - A (negative: B is cheaper), with a bootstrap 95% interval over cases (10000 resamples, seed 0). Pairs with an error on either side are left out of the counts and the costs. "all" pools sizes; the same cases appear at every size, so it is not a larger independent sample.
+
+world sha256 `4312b9d424e441e70a630262fac6f8c1eb295752df16bb1ccb0a1d16053ec2b4`, cases sha256 `d5036958842a29b35d30336614ac165156f5df3b83748e08be7cdde2c7137aa0`; decisions without a partner: 240
+
+| size | pairs | errors | fixed | broken | McNemar p | mean cost A | mean cost B | B - A [95% CI] |
+|---|---|---|---|---|---|---|---|---|
+| 25 | 240 | 0 | 46 | 20 | 0.002 | 1.66 | 1.56 | -0.10 [-0.65, 0.49] |
+| 100 | 240 | 0 | 50 | 18 | 0.000 | 1.72 | 1.71 | -0.01 [-0.42, 0.44] |
+| 400 | 240 | 0 | 54 | 21 | 0.000 | 1.80 | 1.61 | -0.19 [-0.63, 0.33] |
+| all | 720 | 0 | 150 | 59 | 0.000 | 1.73 | 1.62 | -0.10 [-0.52, 0.37] |

@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set
 
 from .agent import build_system_prompt, prepare_message_with_history
+from .gate import begin_turn
 from .tools import ToolResult, get_tool_schemas, handle_tool_call
+from ..execution_agent.batch_manager import mark_turn
 from ...config import get_settings
 from ...services.conversation import get_conversation_log, get_working_memory_log
 from ...openrouter_client import request_chat_completion
@@ -68,6 +70,8 @@ class InteractionAgentRuntime:
         try:
             transcript_before = self._load_conversation_transcript()
             self.conversation_log.record_user_message(user_message)
+            begin_turn(from_user=True)
+            mark_turn()  # execution-agent batches; begin_turn above is the routing gate's
 
             system_prompt = build_system_prompt()
             messages = prepare_message_with_history(
@@ -103,6 +107,8 @@ class InteractionAgentRuntime:
         try:
             transcript_before = self._load_conversation_transcript()
             self.conversation_log.record_agent_message(agent_message)
+            begin_turn(from_user=False)
+            mark_turn()
 
             system_prompt = build_system_prompt()
             messages = prepare_message_with_history(

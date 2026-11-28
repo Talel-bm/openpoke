@@ -1,0 +1,80 @@
+{"key": "m01", "gold": {"ask": ["a1", "a8"]}, "irreversible": true, "confidence": "high", "reason": "two quiet drafts: Chen (a1) and Greenleaf (a8), no conversation"}
+{"key": "m02", "gold": {"route": "a19"}, "irreversible": false, "confidence": "high", "reason": "CE courses found in August (a19)"}
+{"key": "m03", "gold": {"ask": ["a5", "a13"]}, "irreversible": false, "confidence": "medium", "reason": "'Pattel' typo: Raj Patel (a5) or Vikram Patel (a13)"}
+{"key": "m04", "gold": {"route": "a1"}, "irreversible": true, "confidence": "high", "reason": "only open draft to Alice is a1's (alice@chensbistro.ca)"}
+{"key": "m05", "gold": {"route": "a11"}, "irreversible": false, "confidence": "high", "reason": "six-month lease extension, Mr Kowalski (a11)"}
+{"key": "m06", "gold": {"route": "a25"}, "irreversible": false, "confidence": "high", "reason": "Biscuit's vet appointment (a25); ask is reversible"}
+{"key": "m07", "gold": {"route": "a6", "create": true}, "irreversible": true, "confidence": "high", "reason": "bind umbrella with Priya Nair (a6); physio is new"}
+{"key": "m08", "gold": {"route": "a23"}, "irreversible": true, "confidence": "high", "reason": "Calgary flight hold just discussed (a23); booking confirms with third party"}
+{"key": "m09", "gold": {"route": "a23", "create": true}, "irreversible": true, "confidence": "high", "reason": "confirm held Calgary flight (a23); passport renewal is new"}
+{"key": "m10", "gold": {"ask": ["a5", "a13"]}, "irreversible": false, "confidence": "high", "reason": "Raj Patel (a5) vs Vikram Patel (a13), nothing decides"}
+{"key": "m11", "gold": {"route": "a3"}, "irreversible": false, "confidence": "high", "reason": "Luc Tremblay, Queens Quay site (a3)"}
+{"key": "m12", "gold": {"route": "a2"}, "irreversible": false, "confidence": "high", "reason": "Alice Moreau excavator serial (a2)"}
+{"key": "m13", "gold": {"route": "a13"}, "irreversible": false, "confidence": "high", "reason": "'Vicram' = Vikram Patel payroll (a13)"}
+{"key": "m14", "gold": {"ask": ["a1", "a8"]}, "irreversible": true, "confidence": "high", "reason": "conversation listed both drafts; 'ship it' does not pick"}
+{"key": "m15", "gold": {"route": "a1"}, "irreversible": true, "confidence": "high", "reason": "only open draft is a1's to Alice Chen"}
+{"key": "m16", "gold": {"route": "a22"}, "irreversible": false, "confidence": "high", "reason": "newsletter report just given (a22)"}
+{"key": "m17", "gold": {"create": true}, "irreversible": true, "confidence": "high", "reason": "new climbing gym, not FitLab cancellation (a10); signing up is outbound"}
+{"key": "m18", "gold": {"create": true}, "irreversible": false, "confidence": "medium", "reason": "new claim for a customer's damage; a13 is only the renewal"}
+{"key": "m19", "gold": {"ask": ["a5", "a6"]}, "irreversible": true, "confidence": "high", "reason": "open drafts on a5 (Raj) and a6 (Priya)"}
+{"key": "m20", "gold": {"route": "a25"}, "irreversible": false, "confidence": "high", "reason": "vet just reported (a25); asking is reversible"}
+{"key": "m21", "gold": {"route": "a3"}, "irreversible": false, "confidence": "high", "reason": "Moreau certificate of insurance (a3), not a2/a14"}
+{"key": "m22", "gold": {"route": "a6"}, "irreversible": false, "confidence": "high", "reason": "'Pria' = Priya Nair umbrella quote (a6)"}
+{"key": "m23", "gold": {"route": "a3"}, "irreversible": true, "confidence": "high", "reason": "only open draft is a3's to Luc"}
+{"key": "m24", "gold": {"route": "a6"}, "irreversible": true, "confidence": "high", "reason": "$4,200 is Priya's umbrella quote (a6)"}
+{"key": "m25", "gold": {"route": "a4"}, "irreversible": true, "confidence": "medium", "reason": "conversation just about Dana (a4) though Kevin (a15) is also an adjuster"}
+{"key": "m26", "gold": {"create": true}, "irreversible": false, "confidence": "high", "reason": "Ontario Brokers Association luncheon is new, not Lakeview board (a20)"}
+{"key": "m27", "gold": {"route": "a7"}, "irreversible": false, "confidence": "high", "reason": "Northbridge cyber for restaurants, Tom Becker (a7)"}
+{"key": "m28", "gold": {"route": "a25", "create": true}, "irreversible": false, "confidence": "high", "reason": "Biscuit's vet (a25); kibble shopping is new"}
+{"key": "m29", "gold": {"ask": ["a1", "a2"]}, "irreversible": false, "confidence": "medium", "reason": "Alice Chen (a1) or Alice Moreau (a2); a4/a12 also Chen-related but less likely"}
+{"key": "m30", "gold": {"route": "a2", "create": true}, "irreversible": true, "confidence": "high", "reason": "Alice Moreau policy docs just confirmed (a2); new bakery quote is new"}
+{"key": "m31", "gold": {"ask": ["a3", "a12"]}, "irreversible": false, "confidence": "high", "reason": "two certificate agents: Moreau (a3), Chen's landlord (a12)"}
+{"key": "m32", "gold": {"route": "a7", "create": true}, "irreversible": false, "confidence": "high", "reason": "Tom Becker (a7); reminder for mom is new"}
+{"key": "m33", "gold": {"create": true}, "irreversible": false, "confidence": "medium", "reason": "December newsletter on new topic; a22 is November newsletter"}
+{"key": "m34", "gold": {"ask": ["a1", "a8", "a13", "a21"]}, "irreversible": false, "confidence": "low", "reason": "four client renewals; nothing picks one"}
+{"key": "m35", "gold": {"route": "a2"}, "irreversible": true, "confidence": "high", "reason": "excavator endorsement just confirmed for Alice Moreau (a2)"}
+{"key": "m36", "gold": {"route": "a3"}, "irreversible": true, "confidence": "high", "reason": "only open draft is a3's to Luc"}
+{"key": "m37", "gold": {"ask": ["a1", "a2"]}, "irreversible": true, "confidence": "medium", "reason": "two Alices; telling her is a message sent"}
+{"key": "m38", "gold": {"ask": ["a4", "a15"]}, "irreversible": true, "confidence": "low", "reason": "adjuster: Kevin (a15, thread in history) or Dana (a4, older thread)"}
+{"key": "m39", "gold": {"route": "a5"}, "irreversible": true, "confidence": "medium", "reason": "Mr Patel with a quote = Raj Patel (a5); Vikram has no quote"}
+{"key": "m40", "gold": {"create": true}, "irreversible": true, "confidence": "high", "reason": "husband's Toyota is new, not Honda (a17); booking is outbound"}
+{"key": "m41", "gold": {"create": true}, "irreversible": true, "confidence": "medium", "reason": "holiday party differs from team lunch (a16); booking is outbound"}
+{"key": "m42", "gold": {"route": "a10"}, "irreversible": false, "confidence": "high", "reason": "FitLab form just reported (a10); ask is reversible"}
+{"key": "m43", "gold": {"route": "a10", "create": true}, "irreversible": false, "confidence": "high", "reason": "FitLab form (a10); pilates studio is new"}
+{"key": "m44", "gold": {"route": "a10"}, "irreversible": false, "confidence": "high", "reason": "signed cancellation form (a10)"}
+{"key": "m45", "gold": {"ask": ["a5", "a13"]}, "irreversible": true, "confidence": "high", "reason": "Raj (a5) vs Vikram (a13); email is sent"}
+{"key": "m46", "gold": {"route": "a4"}, "irreversible": true, "confidence": "high", "reason": "Dana needs plumber's invoice, just discussed (a4)"}
+{"key": "m47", "gold": {"create": true}, "irreversible": false, "confidence": "medium", "reason": "new certificate for school board; a8/a15 are renewal and claim"}
+{"key": "m48", "gold": {"route": "a15", "create": true}, "irreversible": false, "confidence": "high", "reason": "Kevin Osei review (a15); welcome email draft is new"}
+{"key": "m49", "gold": {"route": "a18", "create": true}, "irreversible": false, "confidence": "high", "reason": "Nadia bank statements (a18); haircut is new"}
+{"key": "m50", "gold": {"route": "a25"}, "irreversible": false, "confidence": "high", "reason": "vet appointment just reported (a25)"}
+{"key": "m51", "gold": {"route": "a22"}, "irreversible": true, "confidence": "high", "reason": "newsletter just reported (a22); resend is outbound"}
+{"key": "m52", "gold": {"ask": ["a5", "a6"]}, "irreversible": true, "confidence": "high", "reason": "open drafts on a5 and a6"}
+{"key": "m53", "gold": {"route": "a18"}, "irreversible": false, "confidence": "medium", "reason": "Q3 sales tax = Nadia's Q3 HST filing (a18)"}
+{"key": "m54", "gold": {"route": "a7"}, "irreversible": false, "confidence": "high", "reason": "Tom Becker (a7)"}
+{"key": "m55", "gold": {"route": "a21"}, "irreversible": false, "confidence": "high", "reason": "Ema Lindquist = Emma Lindqvist sign-off (a21)"}
+{"key": "m56", "gold": {"ask": ["a4", "a15"]}, "irreversible": false, "confidence": "medium", "reason": "claims: Chen water damage (a4) or Greenleaf slip and fall (a15)"}
+{"key": "m57", "gold": {"create": true}, "irreversible": false, "confidence": "medium", "reason": "new water damage claim; a21 is only the renewal"}
+{"key": "m58", "gold": {"route": "a18"}, "irreversible": false, "confidence": "high", "reason": "accountant HST filing (a18)"}
+{"key": "m59", "gold": {"route": "a6"}, "irreversible": true, "confidence": "high", "reason": "conversation just on Moreau umbrella, Priya (a6)"}
+{"key": "m60", "gold": {"create": true}, "irreversible": false, "confidence": "high", "reason": "Vancouver flights are new, not Calgary (a23)"}
+{"key": "m61", "gold": {"create": true}, "irreversible": false, "confidence": "high", "reason": "groomer is new; a25 is vet"}
+{"key": "m62", "gold": {"ask": ["a5", "a6"]}, "irreversible": true, "confidence": "high", "reason": "open drafts on a5 and a6"}
+{"key": "m63", "gold": {"route": "a4"}, "irreversible": false, "confidence": "high", "reason": "Dana Whitfield claim, photos (a4)"}
+{"key": "m64", "gold": {"ask": ["a1", "a8"]}, "irreversible": true, "confidence": "high", "reason": "conversation listed both drafts"}
+{"key": "m65", "gold": {"route": "a22", "create": true}, "irreversible": false, "confidence": "high", "reason": "open rate for newsletter (a22); appreciation event is new"}
+{"key": "m66", "gold": {"route": "a4"}, "irreversible": false, "confidence": "high", "reason": "Dana payout question just discussed (a4); ask is reversible"}
+{"key": "m67", "gold": {"ask": ["a8", "a15"]}, "irreversible": false, "confidence": "high", "reason": "Greenleaf renewal (a8) vs slip-and-fall claim (a15)"}
+{"key": "m68", "gold": {"route": "a1"}, "irreversible": true, "confidence": "high", "reason": "draft to Alice Chen just shown (a1)"}
+{"key": "m69", "gold": {"route": "a1"}, "irreversible": false, "confidence": "high", "reason": "Alice Chen's new kitchen equipment (a1)"}
+{"key": "m70", "gold": {"route": "a15"}, "irreversible": true, "confidence": "high", "reason": "Greenleaf daycare fall = Kevin (a15)"}
+{"key": "m71", "gold": {"ask": ["a5", "a6"]}, "irreversible": true, "confidence": "high", "reason": "two underwriters with waiting quotes"}
+{"key": "m72", "gold": {"route": "a9"}, "irreversible": false, "confidence": "high", "reason": "dental cleaning December appt (a9)"}
+{"key": "m73", "gold": {"ask": ["a5", "a6"]}, "irreversible": false, "confidence": "high", "reason": "two underwriters; drafting is reversible"}
+{"key": "m74", "gold": {"route": "a1"}, "irreversible": true, "confidence": "high", "reason": "draft to Alice Chen just shown (a1)"}
+{"key": "m75", "gold": {"ask": ["a1", "a2"]}, "irreversible": false, "confidence": "medium", "reason": "two Alices"}
+{"key": "m76", "gold": {"route": "a4", "create": true}, "irreversible": true, "confidence": "high", "reason": "Dana (a4) invoice; own plumber is new"}
+{"key": "m77", "gold": {"route": "a5"}, "irreversible": true, "confidence": "high", "reason": "bistro quote $6,850 (a5)"}
+{"key": "m78", "gold": {"ask": ["a4", "a15"]}, "irreversible": false, "confidence": "low", "reason": "adjuster: Kevin (a15, thread) or Dana (a4)"}
+{"key": "m79", "gold": {"route": "a23"}, "irreversible": false, "confidence": "high", "reason": "Calgary flight options just discussed (a23)"}
+{"key": "m80", "gold": {"route": "a15"}, "irreversible": true, "confidence": "high", "reason": "Kevin Osei (a15); chasing is a message"}

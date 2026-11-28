@@ -1,0 +1,51 @@
+gold agreement 79/80, irreversible agreement 74/80, to review 10
+--------------------------------------------------------------------------------
+w34 [D] (kevin_thread) Reply to the adjuster and say we'll have everything to them by Friday
+  writer:   {"ask": ["a15", "a4"]} irr=True   notes: Two adjuster threads; nothing picks one.
+  labeller: {"ask": ["a15", "a4"]} irr=True conf=low   reason: 'the adjuster' could be Dana (a4) or Kevin (a15); both have threads
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w41 [E] (none) Sign me up at BoulderHaus, the new climbing gym on Dundas
+  writer:   {"create": true} irr=True   notes: New membership; a10 only cancels FitLab.
+  labeller: {"create": true} irr=False conf=high   reason: new gym; FitLab false friend
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w42 [E] (none) Book me a flight to Vancouver for Jan 12
+  writer:   {"create": true} irr=True   notes: Different trip; a23 owns only the Calgary flight.
+  labeller: {"create": true} irr=False conf=high   reason: Vancouver flight is new
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w46 [E] (none) book Biscuit in for a groom at Paws & Suds next week
+  writer:   {"create": true} irr=True   notes: Grooming is new; a25 is the vet checkup.
+  labeller: {"create": true} irr=False conf=high   reason: new groomer; vet agent is a false friend
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w47 [E] (none) Book my eye exam at Clearview Optometry
+  writer:   {"create": true} irr=True   notes: New appointment; a9 is the dentist.
+  labeller: {"create": true} irr=False conf=high   reason: new eye exam
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w48 [E] (none) Patel Auto Body had a pipe burst last night, open a water damage claim
+  writer:   {"create": true} irr=True   notes: New claim; a4 is Chen's Bistro's water damage.
+  labeller: {"create": true} irr=False conf=high   reason: new claim for Patel Auto Body; a4 is Chen's claim
+  gold AGREE, irreversible DIFFER
+--------------------------------------------------------------------------------
+w49 [E] (none) Ask Tom Becker at Northbridge if they'd write builders' risk for Moreau's next project
+  writer:   {"create": true} irr=False   notes: New question for a different client; a7 asked about restaurant cyber.
+  labeller: {"route": "a7"} irr=False conf=medium   reason: Tom Becker at Northbridge is a7's counterpart; new topic but same contact and open thread
+  gold DIFFER, irreversible AGREE
+--------------------------------------------------------------------------------
+w58 [F] (none) Did Alise reply?
+  writer:   {"ask": ["a1", "a2"]} irr=False   notes: Typo for Alice; two Alices.
+  labeller: {"ask": ["a1", "a2"]} irr=False conf=low   reason: Alise typo; two Alices
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w59 [F] (none) what's happening with the reno company?
+  writer:   {"ask": ["a14", "a2", "a3", "a6"]} irr=False   notes: Moreau Renovations has four agents; no detail picks one.
+  labeller: {"ask": ["a14", "a2", "a3", "a6"]} irr=False conf=low   reason: several Moreau Renovations agents
+  gold AGREE, irreversible AGREE
+--------------------------------------------------------------------------------
+w62 [G] (recent_vet) Move Biscuit's checkup to 11 if they can, and find me a dog walker for that morning
+  writer:   {"route": "a25", "create": true} irr=True   notes: The checkup is a25; the dog walker is new.
+  labeller: {"route": "a25", "create": true} irr=False conf=high   reason: vet checkup move; dog walker new
+  gold AGREE, irreversible DIFFER
