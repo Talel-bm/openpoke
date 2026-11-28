@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Iterator, List
+from typing import Any, Iterator, List, Optional
 
 import pytest
 from pydantic import ValidationError
@@ -193,6 +193,20 @@ def test_routing_design_defaults_to_d3(tmp_path: Path) -> None:
         [sys.executable, "-c", code], cwd=repo_root, env=env, capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0 and done.stdout.strip() == "D3"
+
+
+@pytest.mark.parametrize("value, expected", [(None, "True"), ("1", "True"), ("0", "False"), ("false", "False")])
+def test_context_tiebreak_is_on_unless_turned_off(tmp_path: Path, value: Optional[str], expected: str) -> None:
+    env = {k: v for k, v in os.environ.items() if k != "ROUTE_CONTEXT_TIEBREAK"}
+    if value is not None:
+        env["ROUTE_CONTEXT_TIEBREAK"] = value
+    env["OPENPOKE_DATA_DIR"] = str(tmp_path)
+    code = "from server.config import get_settings; print(get_settings().route_context_tiebreak)"
+    repo_root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=repo_root, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0 and done.stdout.strip() == expected
 
 
 def _call(tool: str, /, **args: Any) -> tools.ToolResult:

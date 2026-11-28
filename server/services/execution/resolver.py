@@ -5,7 +5,7 @@ people's names), with no LLM call. Each agent that matches gets a score in [0, 1
 (its best piece of evidence) and the evidence behind it. The scores are fixed here;
 only the thresholds that read them (config ROUTE_MIN_SCORE, AMBIGUITY_MARGIN) are tuned.
 
-Context tie-break (config ROUTE_CONTEXT_TIEBREAK, off by default): names alone often tie
+Context tie-break (config ROUTE_CONTEXT_TIEBREAK, on by default): names alone often tie
 ("Send Alice the renewal quote." with two Alices). Each candidate also records the words of
 the request found in its name, summary or people, and the capitalized words of the last reply
 found there (computed always, read only with the setting on). When owners tie without exact evidence and exactly one of them has such words that the
